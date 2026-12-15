@@ -1,0 +1,283 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, Pencil } from "lucide-react";
+import { apiDownload, apiGet, apiPost } from "@/lib/api";
+import { useApp } from "@/lib/store";
+import { useSession } from "@/lib/session";
+import type { ManualBoard, ManualEntry, ManualWorker } from "@/types/manual-timesheet";
+import { timesheetPeriod } from "@/lib/timesheet-period";
+import { ModuleHeader } from "@/components/modules/ModuleHeader";
+import { Modal } from "@/components/ui/modal";
+import { Button } from "@/components/ui/button";
+import { MonthYearPicker } from "@/components/ui/month-year-picker";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+
+type Entry = ManualEntry;
+type Worker = ManualWorker;
+type Draft = { hours: string; shift: "day" | "night"; absent: boolean };
+type Editor = { workerId: number } | { date: string; company: string };
+
+function currentMonth(): string {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
+}
+function key(id: number, date: string) { return `${id}:${date}`; }
+function draftOf(entry?: Entry): Draft {
+  return { hours: entry?.hours == null ? "" : String(entry.hours), shift: entry?.shift_type ?? "day", absent: entry?.absent ?? false };
+}
+function dateLabel(date: string) { return date.split("-").reverse().join("/"); }
+
+export function ManualTimesheetView() {
+  const { companies } = useApp();
+  const { staff, access } = useSession();
+  const canEdit = access.canEditWorker || staff?.role === "admin";
+  const [month, setMonth] = useState(currentMonth);
+  const [company, setCompany] = useState("");
+  const [workers, setWorkers] = useState<Worker[]>([]);
+  const [entries, setEntries] = useState<Map<string, Entry>>(new Map());
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [drafts, setDrafts] = useState<Map<string, Draft>>(new Map());
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const cache = useRef(new Map<string, { at: number; board: ManualBoard }>());
+  const days = useMemo(() => timesheetPeriod(month) ?? [], [month]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const cacheKey = `${month}|${company}`;
+    const apply = (board: ManualBoard) => {
+      setWorkers(board.workers);
+      setEntries(new Map(board.rows.map((row) => [key(row.worker_id, row.work_date), row])));
+      setError("");
+      setLoading(false);
+    };
+    let cached = cache.current.get(cacheKey);
+    const allCompanies = cache.current.get(`${month}|`);
+    if (!cached && company && allCompanies && Date.now() - allCompanies.at < 30_000) {
+      const workers = allCompanies.board.workers.filter((worker) => worker.company === company);
+      const ids = new Set(workers.map((worker) => worker.id));
+      cached = { at: allCompanies.at, board: { workers, rows: allCompanies.board.rows.filter((row) => ids.has(row.worker_id)) } };
+      cache.current.set(cacheKey, cached);
+    }
+    if (cached && Date.now() - cached.at < 30_000) {
+      apply(cached.board);
+      return () => controller.abort();
+    }
+    setLoading(true);
+    const params = new URLSearchParams({ month });
+    if (company) params.set("company", company);
+    void apiGet<ManualBoard>(`/manual-timesheets/board?${params}`, { signal: controller.signal })
+      .then((board) => {
+        if (controller.signal.aborted) return;
+        if (cache.current.size >= 12) cache.current.clear();
+        cache.current.set(cacheKey, { at: Date.now(), board });
+        apply(board);
+      }).catch((e: unknown) => {
+        if (!controller.signal.aborted) {
+          setError(e instanceof Error ? e.message : "Không tải được bảng nhập công.");
+          setLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [company, month]);
+
+  const groups = useMemo(() => {
+    const result = new Map<string, Worker[]>();
+    for (const worker of workers) {
+      const name = worker.company || "Chưa có công ty";
+      const group = result.get(name) ?? [];
+      group.push(worker);
+      result.set(name, group);
+    }
+    return [...result].sort(([a], [b]) => a.localeCompare(b, "vi"));
+  }, [workers]);
+  const editCells = useMemo(() => {
+    if (!editor) return [];
+    if ("workerId" in editor) {
+      const worker = workers.find((w) => w.id === editor.workerId);
+      return worker ? days.map((date) => ({ worker, date })) : [];
+    }
+    return workers.filter((w) => (w.company || "Chưa có công ty") === editor.company).map((worker) => ({ worker, date: editor.date }));
+  }, [editor, workers, days]);
+
+  function openEditor(next: Editor) {
+    if (!canEdit) return;
+    setEditError("");
+    setDrafts(new Map());
+    setEditor(next);
+  }
+  function update(id: number, date: string, change: Partial<Draft>) {
+    const k = key(id, date);
+    setDrafts((old) => {
+      const next = new Map(old);
+      next.set(k, { ...(old.get(k) ?? draftOf(entries.get(k))), ...change });
+      return next;
+    });
+  }
+  async function save() {
+    const changes: Array<{ id: number; date: string; draft: Draft }> = [];
+    for (const cell of editCells) {
+      const draft = drafts.get(key(cell.worker.id, cell.date));
+      if (!draft) continue;
+      const hours = draft.hours.trim();
+      if (!draft.absent && hours && (!/^\d+(\.\d{1,2})?$/.test(hours) || Number(hours) <= 0 || Number(hours) > 24)) {
+        setEditError("Giờ làm phải lớn hơn 0, tối đa 24 và dùng dấu chấm cho giờ lẻ.");
+        return;
+      }
+      changes.push({ id: cell.worker.id, date: cell.date, draft });
+    }
+    setSaving(true);
+    setEditError("");
+    try {
+      const entriesToSave = changes.map((change) => ({ worker_id: change.id, work_date: change.date,
+          hours: Number(change.draft.hours), shift_type: change.draft.shift, absent: change.draft.absent,
+          clear: !change.draft.absent && !change.draft.hours.trim() }));
+      for (let i = 0; i < entriesToSave.length; i += 500) {
+        const batch = entriesToSave.slice(i, i + 500);
+        await apiPost("/manual-timesheets", { entries: batch });
+        cache.current.clear();
+        setEntries((previous) => {
+          const next = new Map(previous);
+          for (const entry of batch) {
+            const k = key(entry.worker_id, entry.work_date);
+            if (entry.clear) next.delete(k);
+            else next.set(k, { worker_id: entry.worker_id, work_date: entry.work_date,
+              hours: entry.absent ? null : entry.hours, shift_type: entry.shift_type, absent: entry.absent });
+          }
+          return next;
+        });
+      }
+      setEditor(null);
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : "Lưu công thất bại.");
+    } finally { setSaving(false); }
+  }
+
+  async function downloadExcel() {
+    setExporting(true);
+    setExportError("");
+    try {
+      const params = new URLSearchParams({ month });
+      if (company) params.set("company", company);
+      const file = await apiDownload(`/manual-timesheets/export?${params}`);
+      const url = URL.createObjectURL(file.blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file.filename.endsWith(".xlsx") ? file.filename : `bang-cong-${month}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : "Không xuất được Excel.");
+    } finally { setExporting(false); }
+  }
+
+  return <section className="flex h-full flex-col">
+    <ModuleHeader title="Nhập công người lao động" sub={`Kỳ ${dateLabel(days[0])} – ${dateLabel(days[days.length - 1])}`}
+      actions={<div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-nowrap items-end gap-2">
+        <div className="w-[min(38vw,160px)] min-w-[112px] shrink-0">
+          <span className="mb-1 block text-[12px] font-medium text-slate-600">Tháng và năm</span>
+          <MonthYearPicker value={month} onChange={(value) => value && setMonth(value)} variant="filter" />
+        </div>
+        <div className="w-[min(44vw,224px)] min-w-[120px] shrink-0">
+          <span className="mb-1 block text-[12px] font-medium text-slate-600">Công ty</span>
+          <SearchableSelect value={company} onChange={setCompany} options={[...new Set(companies.map((c) => c.short_name).filter(Boolean))]}
+            label="Chọn công ty" emptyLabel="Tất cả công ty" />
+        </div>
+        </div>
+        <Button type="button" variant="outline" disabled={exporting || loading} onClick={() => void downloadExcel()}
+          className="h-10 cursor-pointer rounded-xl border-[#b9d3f4] text-[#0052cc] hover:bg-blue-50">
+          <Download size={16} aria-hidden="true" />{exporting ? "Đang xuất..." : "Xuất Excel"}
+        </Button>
+      </div>} />
+    <div className="timesheet-page-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-5">
+      <p className="mb-3 text-[13px] text-slate-500">N = ngày · Đ = đêm · X = nghỉ. Bấm ngày để sửa theo ngày hoặc bấm biểu tượng bút chì để sửa theo người.</p>
+      {exportError && <p role="alert" className="mb-3 rounded-lg bg-rose-50 p-3 text-rose-700">{exportError}</p>}
+      {loading && <p>Đang tải bảng công...</p>}
+      {error && <p role="alert" className="mb-3 rounded-lg bg-rose-50 p-3 text-rose-700">{error}</p>}
+      {!loading && !error && groups.length === 0 && <p>Không có người lao động đang làm.</p>}
+      {!loading && !error && groups.map(([name, people]) => <details open key={name} className="mb-4 rounded-xl border border-slate-200 bg-white">
+        <summary className="cursor-pointer rounded-xl bg-[#eaf2ff] px-4 py-3 font-bold text-[#0052cc] hover:bg-[#dceaff]">{name} · {people.length} người</summary>
+        <div className="timesheet-table-scroll overflow-x-auto p-2">
+          <table className="min-w-max border-collapse text-center text-[13px]">
+            <thead><tr className="bg-[#0052cc] text-white">
+              <th className="border px-3 py-2">STT</th><th className="border px-4 py-2 text-left">HỌ VÀ TÊN</th>
+              <th className="border px-3">SL ngày đi làm</th><th className="border px-3">SL ngày nghỉ</th><th className="border px-3">SALE</th>
+              {days.map((date) => <th key={date} className="border px-1"><button type="button" disabled={!canEdit} title={dateLabel(date)} onClick={() => openEditor({ date, company: name })} className="min-w-8 cursor-pointer py-2 underline-offset-2 hover:underline disabled:cursor-not-allowed">{Number(date.slice(-2))}</button></th>)}
+              <th className="sticky right-0 border bg-[#0052cc] px-3">Thao tác</th>
+            </tr></thead>
+            <tbody>{people.map((worker, index) => {
+              const totals = days.reduce((count, date) => {
+                const entry = entries.get(key(worker.id, date));
+                if (entry?.absent) count.absent++;
+                else if (entry && Number(entry.hours) > 0) count.working++;
+                return count;
+              }, { working: 0, absent: 0 });
+              return <tr key={worker.id} className="even:bg-slate-50">
+              <td className="border px-3">{index + 1}</td>
+              <td className={`border px-4 py-2 text-left font-medium ${worker.status === "Blacklist" ? "bg-slate-200 text-slate-600" : ""}`}>
+                <span className="inline-flex items-center gap-2">{worker.name}
+                  {worker.status === "Blacklist" && <span className="rounded-full bg-slate-300 px-2 py-0.5 text-[11px] font-semibold text-slate-700">Blacklist</span>}
+                </span>
+              </td>
+              <td className="border px-3 font-semibold text-[#0052cc]">{totals.working}</td>
+              <td className="border px-3 font-semibold text-amber-700">{totals.absent}</td>
+              <td className="border px-3">{worker.recruiter || "—"}</td>
+              {days.map((date) => {
+                const entry = entries.get(key(worker.id, date));
+                return <td key={date} className={`min-w-9 border px-1 ${entry?.absent ? "bg-amber-50 text-amber-700" : ""}`}>
+                  {entry ? entry.absent ? "X" : `${entry.hours}${entry.shift_type === "night" ? "Đ" : "N"}` : ""}
+                </td>;
+              })}
+              <td className="sticky right-0 border bg-white px-2"><Button size="icon-xs" variant="outline" className="cursor-pointer text-[#0052cc] hover:bg-blue-50 disabled:cursor-not-allowed" disabled={!canEdit}
+                aria-label={`Sửa công ${worker.name}`} title="Sửa công" onClick={() => openEditor({ workerId: worker.id })}><Pencil size={15} aria-hidden="true" /></Button></td>
+            </tr>;
+            })}</tbody>
+          </table>
+        </div>
+      </details>)}
+    </div>
+    <Modal open={!!editor} onClose={() => !saving && setEditor(null)}
+      className="max-w-[380px]" contentClassName="timesheet-scroll px-3 py-2 sm:px-4"
+      title={editor && "date" in editor ? `Nhập công ngày ${dateLabel(editor.date)} · ${editor.company}` : `Nhập công · ${workers.find((w) => w.id === (editor && "workerId" in editor ? editor.workerId : 0))?.name ?? ""}`}
+      footer={<><Button variant="outline" disabled={saving} onClick={() => setEditor(null)}>Hủy</Button><Button disabled={saving || drafts.size === 0} onClick={() => void save()}>{saving ? "Đang lưu..." : "Lưu công"}</Button></>}>
+      {editError && <p role="alert" className="mb-3 text-rose-700">{editError}</p>}
+      <div role="table" aria-label="Nhập công" className="text-[13px]">
+        <div role="row" className="timesheet-edit-row timesheet-edit-head">
+          <span role="columnheader">{editor && "date" in editor ? "Người lao động" : "Ngày"}</span>
+          <span role="columnheader">Giờ làm</span><span role="columnheader">Ca</span><span role="columnheader">Nghỉ</span>
+        </div>
+        {editCells.map(({ worker, date }) => {
+          const k = key(worker.id, date);
+          const draft = drafts.get(k) ?? draftOf(entries.get(k));
+          return <div role="row" key={k} className="timesheet-edit-row">
+            <span role="cell" className="min-w-0 break-words">{editor && "date" in editor ? worker.name : dateLabel(date)}</span>
+            <div role="cell"><input aria-label={`Giờ ${worker.name} ${date}`} inputMode="decimal" disabled={draft.absent} value={draft.hours}
+              onChange={(e) => update(worker.id, date, { hours: e.target.value })} className="timesheet-hours" placeholder="8.5" /></div>
+            <div role="cell"><div role="radiogroup" aria-label={`Ca ${worker.name} ${date}`} className="flex items-center gap-1.5">
+              {([["day", "N", "Ngày"], ["night", "Đ", "Đêm"]] as const).map(([shift, label, description]) =>
+                <label key={shift} className="timesheet-choice" title={description}>
+                  <input type="radio" name={`shift-${k}`} value={shift} checked={draft.shift === shift} disabled={draft.absent}
+                    onChange={() => update(worker.id, date, { shift })} />
+                  <span className="timesheet-choice-mark timesheet-radio" aria-hidden="true" />
+                  <span>{label}</span>
+                </label>
+              )}
+            </div></div>
+            <div role="cell"><label className="timesheet-choice" title="Nghỉ làm">
+              <input aria-label={`Nghỉ làm ${worker.name} ${date}`} type="checkbox" checked={draft.absent}
+                onChange={(e) => update(worker.id, date, { absent: e.target.checked })} />
+              <span className="timesheet-choice-mark timesheet-checkbox" aria-hidden="true" />
+            </label></div>
+          </div>;
+        })}
+      </div>
+    </Modal>
+  </section>;
+}

@@ -151,6 +151,146 @@
 }
 
 @layer components {
+  .timesheet-page-scroll { scrollbar-width: none; }
+  .timesheet-page-scroll::-webkit-scrollbar { display: none; }
+  .timesheet-table-scroll {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+  }
+  @supports selector(::-webkit-scrollbar) {
+    .timesheet-table-scroll { scrollbar-width: auto; scrollbar-color: auto; }
+    .timesheet-table-scroll::-webkit-scrollbar { height: 6px; width: 6px; }
+    .timesheet-table-scroll::-webkit-scrollbar-button { display: none; }
+    .timesheet-table-scroll::-webkit-scrollbar-track { background: transparent; }
+    .timesheet-table-scroll::-webkit-scrollbar-thumb {
+      background-color: #a9c9f2;
+      border-radius: 999px;
+    }
+    .timesheet-table-scroll::-webkit-scrollbar-thumb:hover { background-color: #80afea; }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .timesheet-table-scroll { scrollbar-width: thin; scrollbar-color: #a9c9f2 transparent; }
+  }
+  .timesheet-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #abcaf1 transparent;
+    scroll-behavior: smooth;
+    overscroll-behavior: contain;
+  }
+  .timesheet-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+  .timesheet-scroll::-webkit-scrollbar-track { background: transparent; }
+  .timesheet-scroll::-webkit-scrollbar-thumb {
+    background: #abcaf1;
+    border-radius: 999px;
+  }
+  .timesheet-scroll::-webkit-scrollbar-thumb:hover { background: #80afea; }
+  .timesheet-edit-row {
+    display: grid;
+    grid-template-columns: minmax(70px, 1fr) 62px 82px 32px;
+    align-items: center;
+    column-gap: 12px;
+    padding: 5px 0;
+    border-bottom: 1px solid #e6edf6;
+  }
+  .timesheet-edit-head {
+    color: #34506e;
+    font-weight: 600;
+  }
+  .timesheet-hours {
+    width: 100%;
+    min-width: 0;
+    padding: 5px 7px;
+    border: 1px solid #d5e2f1;
+    border-radius: 8px;
+    background: white;
+    outline: none;
+  }
+  .timesheet-hours:focus {
+    border-color: #0052cc;
+    box-shadow: 0 0 0 2px #dceaff;
+  }
+  .timesheet-hours:disabled { background: #f1f5f9; }
+  @media (max-width: 480px) {
+    .timesheet-edit-row {
+      grid-template-columns: minmax(64px, 1fr) 50px 70px 28px;
+      column-gap: 10px;
+      font-size: 12px;
+    }
+    .timesheet-edit-row [role="radiogroup"] { gap: 4px; }
+    .timesheet-edit-row .timesheet-choice { gap: 3px; }
+    .timesheet-edit-row .timesheet-choice-mark { width: 15px; height: 15px; }
+    .timesheet-edit-row .timesheet-radio::after { inset: 4px; }
+    .timesheet-edit-row .timesheet-checkbox::after { left: 5px; top: 2px; width: 5px; height: 9px; }
+    .timesheet-hours { padding: 5px 4px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .timesheet-scroll { scroll-behavior: auto; }
+  }
+  .timesheet-choice {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .timesheet-choice input {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: inherit;
+    opacity: 0;
+  }
+  .timesheet-choice-mark {
+    position: relative;
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  .timesheet-choice-mark::before,
+  .timesheet-choice-mark::after {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+  }
+  .timesheet-choice-mark::before {
+    inset: 0;
+    border: 1.5px solid #aab9cc;
+    border-radius: 4px;
+    background: white;
+  }
+  .timesheet-radio::before { border-radius: 50%; }
+  .timesheet-choice input:checked + .timesheet-choice-mark::before {
+    border-color: #0052cc;
+    background: #0052cc;
+  }
+  .timesheet-radio::after {
+    inset: 5px;
+    border-radius: 50%;
+    background: white;
+    opacity: 0;
+  }
+  .timesheet-checkbox::after {
+    left: 6px;
+    top: 3px;
+    width: 6px;
+    height: 10px;
+    border: solid white;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    opacity: 0;
+  }
+  .timesheet-choice input:checked + .timesheet-choice-mark::after { opacity: 1; }
+  .timesheet-choice input:focus-visible + .timesheet-choice-mark {
+    outline: 2px solid #0052cc;
+    outline-offset: 3px;
+    border-radius: 5px;
+  }
+  .timesheet-choice:has(input:disabled) { cursor: not-allowed; opacity: .5; }
   .page-body {
     @apply min-h-0 flex-1 overflow-y-auto p-6;
   }

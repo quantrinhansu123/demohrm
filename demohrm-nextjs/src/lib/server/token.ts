@@ -46,7 +46,7 @@ export function verifyHandover(token: string): number {
 }
 
 export function signSession(sid: number, role: string): string {
-  return sign(serverEnv.authSecret, { typ: "session", sid, role, exp: Date.now() + serverEnv.sessionTtlHours * 3600_000 });
+  return sign(serverEnv.authSecret, { typ: "session", aud: "trangway", sid, role, exp: Date.now() + serverEnv.sessionTtlHours * 3600_000 });
 }
 
 export function verifySession(token: string): { sid: number; role: string } {

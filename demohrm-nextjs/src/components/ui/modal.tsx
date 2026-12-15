@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { cn } from "@/lib/utils";
 
 export function Modal({
@@ -14,6 +14,8 @@ export function Modal({
   xl,
   closeOnBackdrop = true,
   closeOnEscape = true,
+  className,
+  contentClassName,
 }: {
   open: boolean;
   onClose: () => void;
@@ -26,7 +28,10 @@ export function Modal({
   xl?: boolean;
   closeOnBackdrop?: boolean;
   closeOnEscape?: boolean;
+  className?: string;
+  contentClassName?: string;
 }) {
+  const titleId = useId();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -43,17 +48,19 @@ export function Modal({
       onClick={closeOnBackdrop ? onClose : undefined}
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
     >
       <div
         className={cn(
           "max-h-[90vh] w-full overflow-hidden rounded-2xl bg-white shadow-2xl",
           xl ? "max-w-[96vw]" : wide ? "max-w-4xl" : "max-w-2xl",
+          className,
         )}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b px-5 py-3.5">
           <div className="flex items-center gap-2">
-            <h3 className="text-[15px] font-bold text-slate-900">{title}</h3>
+            <h3 id={titleId} className="text-[15px] font-bold text-slate-900">{title}</h3>
             {badge}
           </div>
           <button
@@ -65,7 +72,7 @@ export function Modal({
             ×
           </button>
         </div>
-        <div className={cn("max-h-[68vh] overflow-y-auto px-5 py-4", xl && "overflow-x-auto")}>{children}</div>
+        <div className={cn("max-h-[68vh] overflow-y-auto px-5 py-4", xl && "overflow-x-auto", contentClassName)}>{children}</div>
         {footer && <div className="flex items-center justify-end gap-2 border-t bg-slate-50 px-5 py-3">{footer}</div>}
       </div>
     </div>

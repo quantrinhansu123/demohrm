@@ -11,7 +11,7 @@ export const serverEnv = {
     return required("SUPABASE_URL");
   },
   get supabaseKey(): string {
-    return process.env["SUPABASE_SERVICE_ROLE_KEY"] || required("SUPABASE_ANON_KEY");
+    return required("SUPABASE_ANON_KEY");
   },
   get authSecret(): string {
     return required("AUTH_SECRET");

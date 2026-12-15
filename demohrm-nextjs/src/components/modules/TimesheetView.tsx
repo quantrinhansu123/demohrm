@@ -13,6 +13,8 @@ import { StatusPill } from "@/components/ui/badge";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { QueryState } from "@/components/ui/query-state";
 import { cn } from "@/lib/utils";
+import { ManualTimesheetView } from "@/components/modules/ManualTimesheetView";
+import { StaffKpiView } from "@/components/modules/StaffKpiView";
 
 type CellTone = "ok" | "late" | "bad" | "open";
 
@@ -143,6 +145,27 @@ function shiftName(row: LiveAttendance): string {
 }
 
 export function TimesheetView() {
+  const [tab, setTab] = useState<"attendance" | "manual" | "kpi">("attendance");
+  const [visited, setVisited] = useState({ manual: false, kpi: false });
+  return <section className="flex h-full min-h-0 flex-col">
+    <nav aria-label="Bảng công" className="flex gap-2 overflow-x-auto border-b bg-white px-3 py-2 sm:px-6">
+      {([["attendance", "Bảng chấm công"], ["manual", "Nhập công theo công ty"], ["kpi", "KPI nhân viên"]] as const).map(([id, label]) =>
+        <button key={id} type="button" aria-pressed={tab === id} onClick={() => {
+          setTab(id);
+          if (id !== "attendance") setVisited((previous) => ({ ...previous, [id]: true }));
+        }}
+          className={cn("shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium", tab === id ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-50")}>{label}</button>
+      )}
+    </nav>
+    <div className="min-h-0 flex-1">
+      {tab === "attendance" && <AttendanceTimesheetView />}
+      {visited.manual && <div className="h-full" hidden={tab !== "manual"}><ManualTimesheetView /></div>}
+      {visited.kpi && <div className="h-full" hidden={tab !== "kpi"}><StaffKpiView /></div>}
+    </div>
+  </section>;
+}
+
+function AttendanceTimesheetView() {
   const { periodCode, periods } = useApp();
   const period = periods.find((item) => item.code === periodCode);
   const periodMonth = period?.start_date?.slice(0, 7) ?? "";

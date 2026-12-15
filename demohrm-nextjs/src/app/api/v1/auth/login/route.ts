@@ -18,7 +18,7 @@ export async function POST(req: Request): Promise<Response> {
     const { data: staff, error } = await getSupabase()
       .from("staff")
       .select("id,code,full_name,role,title,status,pin_hash")
-      .ilike("code", code.trim())
+      .ilike("code", code.trim().replace(/[\\%_]/g, "\\$&"))
       .maybeSingle();
     if (error) throw error;
     const s = staff as { id: number; code: string; full_name: string; role: string; title: string; status: string; pin_hash: string | null } | null;

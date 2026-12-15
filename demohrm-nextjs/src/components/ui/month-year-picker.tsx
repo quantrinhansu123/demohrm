@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const MONTHS = [
@@ -36,12 +36,14 @@ export function MonthYearPicker({
   onChange,
   placeholder = "mm/yyyy",
   className,
+  variant = "default",
 }: {
   /** YYYY-MM hoặc rỗng */
   value: string;
   onChange: (monthCode: string) => void;
   placeholder?: string;
   className?: string;
+  variant?: "default" | "filter";
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -50,23 +52,20 @@ export function MonthYearPicker({
 
   useEffect(() => {
     if (!open) return;
-    const next = parseMonthCode(value);
-    setViewYear(next?.year ?? new Date().getFullYear());
-  }, [open, value]);
-
-  useEffect(() => {
-    if (!open) return;
     const onDoc = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setOpen(false);
+      }
     };
     document.addEventListener("mousedown", onDoc);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("mousedown", onDoc);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
 
@@ -74,19 +73,25 @@ export function MonthYearPicker({
     <div ref={rootRef} className={cn("relative", className)}>
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        className="flex w-40 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-[13px] outline-none hover:border-slate-300 focus:border-[#0052cc]"
+        onClick={() => {
+          if (!open) setViewYear(parseMonthCode(value)?.year ?? new Date().getFullYear());
+          setOpen(!open);
+        }}
+        className={cn("flex items-center justify-between gap-2 border border-slate-200 bg-white px-3 text-left text-[13px] outline-none hover:border-slate-300 focus:border-[#0052cc]",
+          variant === "filter" ? "h-10 w-full cursor-pointer gap-1.5 rounded-xl shadow-sm hover:border-[#9abce9] focus-visible:ring-2 focus-visible:ring-blue-100" : "w-40 rounded-lg py-2")}
+        aria-label={variant === "filter" ? "Tháng và năm" : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
       >
-        <span className={value ? "font-medium text-slate-800" : "text-slate-400"}>
+        {variant === "filter" && <CalendarDays className="h-4 w-4 shrink-0 text-[#0052cc]" />}
+        <span className={cn("whitespace-nowrap", value ? "font-medium text-slate-800" : "text-slate-400")}>
           {value ? toDisplay(value) : placeholder}
         </span>
-        <CalendarDays className="h-4 w-4 shrink-0 text-slate-400" />
+        {variant === "filter" ? <ChevronDown className={cn("h-4 w-4 shrink-0 text-slate-500 transition-transform", open && "rotate-180")} /> : <CalendarDays className="h-4 w-4 shrink-0 text-slate-400" />}
       </button>
 
       {open ? (
-        <div className="absolute left-0 top-[calc(100%+6px)] z-50 w-64 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+        <div role="dialog" aria-label="Chọn tháng và năm" className="absolute left-0 top-[calc(100%+6px)] z-50 w-64 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
           <div className="mb-3 flex items-center justify-between">
             <button
               type="button"
@@ -96,7 +101,7 @@ export function MonthYearPicker({
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="text-[13px] font-semibold text-slate-800">{viewYear}</span>
+            <span aria-label="Năm đang chọn" className="text-[13px] font-semibold text-slate-800">{viewYear}</span>
             <button
               type="button"
               className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
@@ -106,7 +111,7 @@ export function MonthYearPicker({
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className={cn("grid gap-1.5", variant === "filter" ? "grid-cols-4" : "grid-cols-3")}>
             {MONTHS.map((month) => {
               const code = `${viewYear}-${month.value}`;
               const selected = value === code;
@@ -114,23 +119,25 @@ export function MonthYearPicker({
                 <button
                   key={month.value}
                   type="button"
+                  aria-label={`Tháng ${Number(month.value)}, ${viewYear}`}
+                  aria-pressed={selected}
                   onClick={() => {
                     onChange(code);
                     setOpen(false);
                   }}
                   className={cn(
-                    "rounded-lg px-2 py-2 text-[13px] font-medium transition",
+                    "whitespace-nowrap rounded-lg px-1 py-2 text-[13px] font-medium transition",
                     selected
                       ? "bg-[#0052cc] text-white"
                       : "text-slate-700 hover:bg-slate-100",
                   )}
                 >
-                  {month.label}
+                  {variant === "filter" ? `Thg ${Number(month.value)}` : month.label}
                 </button>
               );
             })}
           </div>
-          <p className="mt-3 text-center text-[11px] text-slate-400">Định dạng hiển thị: mm/yyyy</p>
+          <p className="mt-3 text-center text-[11px] text-slate-400">{variant === "filter" ? "Chọn tháng để xem kỳ công" : "Định dạng hiển thị: mm/yyyy"}</p>
         </div>
       ) : null}
     </div>

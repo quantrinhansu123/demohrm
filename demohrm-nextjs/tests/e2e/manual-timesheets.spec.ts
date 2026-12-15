@@ -1,0 +1,144 @@
+import { expect, test } from "@playwright/test";
+import ExcelJS from "exceljs";
+import { signIn, shot, waitWorkspace } from "./helpers";
+
+test("nhập công theo công ty, ngày và người lao động", async ({ page }, testInfo) => {
+  const worker = { id: 731, code: "NL-731", full_name: "Nguyễn Minh Hòa", company: "Toyotaki",
+    status: "working", employment_type: "official", recruited_by: "Đỗ Hoài Sơn" };
+  const entries = new Map<string, Record<string, unknown>>();
+  let workerLoads = 0;
+  let timesheetLoads = 0;
+  await page.route("**/api/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    if (path.endsWith("/staff-kpi")) return route.fulfill({ json: { staff: [], entries: [] } });
+    if (path.endsWith("/manual-timesheets/board")) {
+      timesheetLoads++;
+      const candidates = [
+        { id: 731, name: worker.full_name, company: worker.company, recruiter: worker.recruited_by, status: "working" },
+        { id: 732, name: "Trần Minh An", company: "Công ty B", recruiter: "", status: "Blacklist" },
+      ];
+      const company = url.searchParams.get("company");
+      const workers = company ? candidates.filter((item) => item.company === company) : candidates;
+      const rows = [...entries.values()].filter((entry) => workers.some((item) => item.id === entry.worker_id))
+        .map((entry) => ({ ...entry, hours: entry.absent ? null : entry.hours }));
+      return route.fulfill({ json: { workers, rows } });
+    }
+    if (path.endsWith("/manual-timesheets/export")) {
+      expect(url.searchParams.get("month")).toBe("2026-12");
+      const workbook = new ExcelJS.Workbook();
+      workbook.addWorksheet("Toyotaki").addRow(["STT", "HỌ VÀ TÊN", "SALE", 26]);
+      const buffer = await workbook.xlsx.writeBuffer();
+      return route.fulfill({ body: Buffer.from(buffer as unknown as Uint8Array), headers: {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": 'attachment; filename="bang-cong-2026-12.xlsx"',
+      } });
+    }
+    if (path.endsWith("/workers")) {
+      workerLoads++;
+      const status = url.searchParams.get("status");
+      const candidates = status === "working" ? [worker] : status === "blacklisted"
+        ? [{ ...worker, id: 732, code: "NL-732", full_name: "Trần Minh An", company: "Công ty B", status: "blacklisted" }] : [];
+      const company = url.searchParams.get("company");
+      const rows = company ? candidates.filter((item) => item.company === company) : candidates;
+      return route.fulfill({ json: { rows, total: rows.length } });
+    }
+    if (path.endsWith("/manual-timesheets")) {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON() as { entries: Array<Record<string, unknown>> };
+        for (const entry of body.entries) entries.set(`${entry.worker_id}:${entry.work_date}`, entry);
+        return route.fulfill({ json: { ok: true } });
+      }
+      timesheetLoads++;
+      return route.fulfill({ json: { rows: [...entries.values()].map((e) => ({
+        ...e, hours: e.absent ? null : e.hours,
+      })) } });
+    }
+    if (path.endsWith("/companies")) return route.fulfill({ json: [{ id: 1, short_name: "Toyotaki" }, { id: 2, short_name: "Công ty B" }] });
+    return route.fulfill({ json: [] });
+  });
+  await signIn(page, "admin");
+  await page.goto("/");
+  await waitWorkspace(page);
+  await page.getByRole("button", { name: "Bảng công", exact: true }).click();
+  await page.getByRole("button", { name: "Nhập công theo công ty" }).click();
+  await page.getByRole("button", { name: "Tháng và năm" }).click();
+  const monthDialog = page.getByRole("dialog", { name: "Chọn tháng và năm" });
+  const yearLabel = monthDialog.getByLabel("Năm đang chọn");
+  let year = Number(await yearLabel.textContent());
+  for (let attempts = 0; year !== 2026 && attempts < 20; attempts++) {
+    await monthDialog.getByRole("button", { name: year < 2026 ? "Năm sau" : "Năm trước" }).click();
+    year = Number(await yearLabel.textContent());
+  }
+  expect(year).toBe(2026);
+  await monthDialog.getByRole("button", { name: "Tháng 12, 2026" }).click();
+  await expect(page.getByText("Kỳ 26/12/2026 – 25/01/2027")).toBeVisible();
+  await expect(page.getByText("Toyotaki · 1 người")).toBeVisible();
+  await expect(page.getByText("Công ty B · 1 người")).toBeVisible();
+  const downloadEvent = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Xuất Excel" }).click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toBe("bang-cong-2026-12.xlsx");
+  expect(await download.failure()).toBeNull();
+  await shot(page, testInfo, "nhap-cong-bo-loc");
+  const cachedLoads = timesheetLoads;
+  await page.getByRole("button", { name: "Chọn công ty" }).click();
+  await page.getByRole("combobox", { name: "Tìm công ty" }).fill("cong ty b");
+  await page.getByRole("option", { name: "Công ty B" }).click();
+  await expect(page.getByText("Công ty B · 1 người")).toBeVisible();
+  await expect(page.getByText("Toyotaki · 1 người")).toHaveCount(0);
+  await page.getByRole("button", { name: "Chọn công ty" }).click();
+  await page.getByRole("option", { name: "Tất cả công ty" }).click();
+  await expect(page.getByText("Toyotaki · 1 người")).toBeVisible();
+  await expect(page.getByText("Công ty B · 1 người")).toBeVisible();
+  expect(timesheetLoads).toBe(cachedLoads);
+  await page.getByRole("button", { name: "KPI nhân viên" }).click();
+  await expect(page.getByRole("heading", { name: "KPI nhân viên" })).toBeVisible();
+  await page.getByRole("button", { name: "Nhập công theo công ty" }).click();
+  await expect(page.getByText("Toyotaki · 1 người")).toBeVisible();
+  expect(timesheetLoads).toBe(cachedLoads);
+  const blacklistCell = page.getByRole("cell").filter({ hasText: "Trần Minh An" });
+  await expect(blacklistCell).toHaveClass(/bg-slate-200/);
+  await expect(blacklistCell.getByText("Blacklist", { exact: true })).toBeVisible();
+  const scrollStyle = await page.locator(".timesheet-table-scroll").first().evaluate((element) => ({
+    thumb: getComputedStyle(element, "::-webkit-scrollbar-thumb").backgroundColor,
+    pageScrollbar: getComputedStyle(document.querySelector(".timesheet-page-scroll")!).scrollbarWidth,
+  }));
+  expect(scrollStyle.thumb).toBe("rgb(169, 201, 242)");
+  expect(scrollStyle.pageScrollbar).toBe("none");
+  const initialLoads = { workerLoads, timesheetLoads };
+  await expect(page.locator("details").first()).toHaveAttribute("open", "");
+  await page.getByRole("button", { name: "Sửa công Nguyễn Minh Hòa" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Nguyễn Minh Hòa");
+  await dialog.getByLabel("Giờ Nguyễn Minh Hòa 2026-12-26").fill("8.5");
+  await dialog.getByRole("radiogroup", { name: "Ca Nguyễn Minh Hòa 2026-12-26" }).getByRole("radio", { name: "Đ", exact: true }).check();
+  await shot(page, testInfo, "nhap-cong-radio-checkbox");
+  await dialog.getByRole("button", { name: "Lưu công" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("8.5Đ", { exact: true })).toBeVisible();
+  const workerRow = page.getByRole("row").filter({ hasText: "Nguyễn Minh Hòa" });
+  await expect(workerRow.getByRole("cell").nth(2)).toHaveText("1");
+  await expect(workerRow.getByRole("cell").nth(3)).toHaveText("0");
+  await page.locator("details").filter({ hasText: "Toyotaki · 1 người" }).getByRole("button", { name: "26", exact: true }).click();
+  await expect(dialog).toContainText("26/12/2026");
+  await dialog.getByLabel("Nghỉ làm").check();
+  await dialog.getByRole("button", { name: "Lưu công" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("X", { exact: true })).toBeVisible();
+  await expect(workerRow.getByRole("cell").nth(2)).toHaveText("0");
+  await expect(workerRow.getByRole("cell").nth(3)).toHaveText("1");
+  expect({ workerLoads, timesheetLoads }).toEqual(initialLoads);
+  await shot(page, testInfo, "nhap-cong-theo-cong-ty");
+  await page.setViewportSize({ width: 375, height: 812 });
+  const monthBox = await page.getByRole("button", { name: "Tháng và năm" }).boundingBox();
+  const companyBox = await page.getByRole("button", { name: "Chọn công ty" }).boundingBox();
+  expect(monthBox?.y).toBe(companyBox?.y);
+  expect((companyBox?.x ?? 0)).toBeGreaterThan((monthBox?.x ?? 0));
+  await shot(page, testInfo, "nhap-cong-bo-loc-di-dong");
+  await page.getByRole("button", { name: "Sửa công Nguyễn Minh Hòa" }).click();
+  await expect(dialog).toBeVisible();
+  const modalBox = await dialog.locator(".timesheet-scroll").boundingBox();
+  expect(modalBox?.width).toBeLessThanOrEqual(375);
+  await shot(page, testInfo, "nhap-cong-di-dong");
+});

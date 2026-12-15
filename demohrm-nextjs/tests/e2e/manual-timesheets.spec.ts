@@ -72,7 +72,7 @@ test("nhập công theo công ty, ngày và người lao động", async ({ page
   }
   expect(year).toBe(2026);
   await monthDialog.getByRole("button", { name: "Tháng 12, 2026" }).click();
-  await expect(page.getByText("Kỳ 26/12/2026 – 25/01/2027")).toBeVisible();
+  await expect(page.getByText("Kỳ 26/11/2026 – 25/12/2026")).toBeVisible();
   await expect(page.getByText("Toyotaki · 1 người")).toBeVisible();
   await expect(page.getByText("Công ty B · 1 người")).toBeVisible();
   const downloadEvent = page.waitForEvent("download");
@@ -111,8 +111,8 @@ test("nhập công theo công ty, ngày và người lao động", async ({ page
   await page.getByRole("button", { name: "Sửa công Nguyễn Minh Hòa" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Nguyễn Minh Hòa");
-  await dialog.getByLabel("Giờ Nguyễn Minh Hòa 2026-12-26").fill("8.5");
-  await dialog.getByRole("radiogroup", { name: "Ca Nguyễn Minh Hòa 2026-12-26" }).getByRole("radio", { name: "Đ", exact: true }).check();
+  await dialog.getByLabel("Giờ Nguyễn Minh Hòa 2026-11-26").fill("8.5");
+  await dialog.getByRole("radiogroup", { name: "Ca Nguyễn Minh Hòa 2026-11-26" }).getByRole("radio", { name: "Đ", exact: true }).check();
   await shot(page, testInfo, "nhap-cong-radio-checkbox");
   await dialog.getByRole("button", { name: "Lưu công" }).click();
   await expect(dialog).toHaveCount(0);
@@ -121,7 +121,7 @@ test("nhập công theo công ty, ngày và người lao động", async ({ page
   await expect(workerRow.getByRole("cell").nth(2)).toHaveText("1");
   await expect(workerRow.getByRole("cell").nth(3)).toHaveText("0");
   await page.locator("details").filter({ hasText: "Toyotaki · 1 người" }).getByRole("button", { name: "26", exact: true }).click();
-  await expect(dialog).toContainText("26/12/2026");
+  await expect(dialog).toContainText("26/11/2026");
   await dialog.getByLabel("Nghỉ làm").check();
   await dialog.getByRole("button", { name: "Lưu công" }).click();
   await expect(dialog).toHaveCount(0);

@@ -34,7 +34,8 @@ export function StaffKpiView({ active = true }: { active?: boolean }) {
   const [month, setMonth] = useState(currentMonth);
   const [staff, setStaff] = useState<Staff[]>([]);
   const staffLoaded = useRef(false);
-  const monthCache = useRef(new Map<string, { at: number; entries: Kpi[] }>());
+  const monthCache = useRef(new Map<string, { at: number; entries: Kpi[]; excluded?: number[] }>());
+  const [excluded, setExcluded] = useState<number[]>([]);
   const [kpis, setKpis] = useState<Map<number, number>>(new Map());
   const [sales, setSales] = useState<Map<number, number>>(new Map());
   const [salesError, setSalesError] = useState("");
@@ -83,6 +84,7 @@ export function StaffKpiView({ active = true }: { active?: boolean }) {
     const controller = new AbortController();
     const cached = monthCache.current.get(month);
     if (staffLoaded.current && cached && Date.now() - cached.at < 30_000) {
+      setExcluded(cached.excluded ?? []);
       setKpis(new Map(cached.entries.map((entry) => [Number(entry.staff_id), Number(entry.kpi_value)])));
       setError("");
       setLoading(false);
@@ -90,11 +92,12 @@ export function StaffKpiView({ active = true }: { active?: boolean }) {
     }
     setLoading(true);
     const entriesOnly = staffLoaded.current;
-    void apiGet<{ staff: Staff[]; entries: Kpi[] }>(`/staff-kpi?month=${month}${entriesOnly ? "&entriesOnly=1" : ""}`, { signal: controller.signal })
+    void apiGet<{ staff: Staff[]; entries: Kpi[]; excluded: number[] }>(`/staff-kpi?month=${month}${entriesOnly ? "&entriesOnly=1" : ""}`, { signal: controller.signal })
       .then((data) => {
         if (controller.signal.aborted) return;
         if (monthCache.current.size >= 12) monthCache.current.clear();
-        monthCache.current.set(month, { at: Date.now(), entries: data.entries });
+        monthCache.current.set(month, { at: Date.now(), entries: data.entries, excluded: data.excluded });
+        setExcluded(data.excluded ?? []);
         if (!entriesOnly) {
           setStaff(data.staff);
           staffLoaded.current = true;
@@ -111,6 +114,7 @@ export function StaffKpiView({ active = true }: { active?: boolean }) {
     const periodEnd = `${month}-25`;
     const today = todayInVietnam();
     return staff.filter((person) => {
+      if (excluded.includes(person.id)) return false;
       const hasKpi = kpis.has(person.id) || (sales.get(person.id) ?? 0) > 0;
       if (person.status === "inactive") {
         const stoppedInPeriod = payrollMonth(person.inactive_since || today) === month;
@@ -118,7 +122,7 @@ export function StaffKpiView({ active = true }: { active?: boolean }) {
       }
       return kpis.has(person.id) || sales.has(person.id);
     });
-  }, [staff, kpis, sales, month]);
+  }, [staff, kpis, sales, month, excluded]);
   const editable = useMemo(() => staff.filter((person) =>
     editor === "all" ? person.status === "active" : person.id === editor), [staff, editor]);
   const visible = useMemo(() => editable.filter((person) =>
@@ -207,6 +211,9 @@ export function StaffKpiView({ active = true }: { active?: boolean }) {
           return next;
         });
       }
+      if (editorMonth === month) setExcluded((old) => old.filter((id) => !changes.some((c) => c.staff_id === id && c.kpi_value !== null)));
+      monthCache.current.delete(editorMonth);
+      setSalesVersion((v) => v + 1);
       closeEditor();
     } catch (e) { setEditError(e instanceof Error ? e.message : "Lưu KPI thất bại."); }
     finally { setSaving(false); }
@@ -225,6 +232,8 @@ export function StaffKpiView({ active = true }: { active?: boolean }) {
         next.delete(id);
         return next;
       });
+      monthCache.current.delete(month);
+      setExcluded((old) => [...old, id]);
       setDeleting(null);
     } catch (e) {
       setDeleteError(e instanceof Error ? e.message : "Xóa KPI thất bại.");

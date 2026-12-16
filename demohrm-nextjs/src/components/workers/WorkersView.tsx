@@ -43,7 +43,7 @@ import { BlacklistPanel } from "@/components/workers/BlacklistPanel";
 
 const STATUSES = ["Đang làm", "Chờ đi làm", "Tạm nghỉ", "Nghỉ việc", "Không đi làm", "Đang tư vấn", "Blacklist"];
 const HCNS_STATUSES = ["Đang làm", "Chờ đi làm", "Nghỉ việc", "Không đi làm"] as const;
-const TYPES = ["Thời vụ", "Chính thức"];
+const TYPES = ["Thời vụ", "Chính thức", "Thử việc"];
 const PAGE = 50;
 
 function uniq(values: Array<string | null | undefined>): string[] {
@@ -428,7 +428,7 @@ export function WorkersView({ onViewDetail }: { onViewDetail: (w: Worker) => voi
           <select value={type} onChange={(e) => setType(e.target.value)} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[13px]">
             <option value="">Loại: Tất cả</option>
             <option value="Thời vụ">Thời vụ</option>
-            <option value="Chính thức">Chính thức</option>
+            <option value="Chính thức">Chính thức</option><option value="Thử việc">Thử việc</option>
           </select>
           <div className="w-56">
             <SearchableStaffSelect

@@ -81,15 +81,13 @@ export async function POST(req: Request): Promise<Response> {
       .select("id,start_date,end_date,lock_end,recruiter_id").in("id", ids);
     if (periodError) throw periodError;
     const byId = new Map((periods ?? []).map((p) => [Number(p.id), p]));
-    for (const [id, date] of [...rows.map((r) => [r.period_id, r.work_date] as const), ...clears.map((r) => [r.id, r.date] as const)]) {
+    for (const [id] of [...rows.map((r) => [r.period_id, r.work_date] as const), ...clears.map((r) => [r.id, r.date] as const)]) {
       const p = byId.get(id);
       if (auth.staffRole === "recruiter" && Number(p?.recruiter_id) !== Number(auth.staffId)) {
         return json({ error: "forbidden", message: "Sale chỉ được nhập công cho đợt mình phụ trách." }, 403);
       }
-      if (!p || date < p.start_date || (p.end_date && date > p.end_date) ||
-        (p.lock_end && date === p.end_date)) {
-        return json({ error: "invalid_period", message: "Không được sửa ngày ngoài đợt làm việc hoặc ngày nghỉ việc." }, 400);
-      }
+      if (!p) return json({ error: "not_found", message: "Không tìm thấy đợt làm việc." }, 404);
+
     }
     if (rows.length) {
       const { error } = await db.from("worker_period_timesheets").upsert(rows, { onConflict: "period_id,work_date" });

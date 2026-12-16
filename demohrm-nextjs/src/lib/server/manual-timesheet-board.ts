@@ -1,12 +1,13 @@
 import "server-only";
 
 import { getSupabase } from "@/lib/server/db";
+import { employmentOverlapsPeriod } from "@/lib/timesheet-period";
 import type { ManualBoard, ManualEntry, ManualWorker } from "@/types/manual-timesheet";
 
 const PAGE = 500;
 const BATCH = 150;
 type Period = { id: number; worker_id: number; company_id: number | null; recruiter_id: number | null;
-  employment_type: string | null; start_date: string; end_date: string | null; lock_start: boolean; lock_end: boolean };
+  employment_type: string | null; start_date: string; end_date: string | null; lock_start: boolean; lock_end: boolean; kpi_excluded: boolean };
 
 export async function loadManualTimesheetBoard(days: string[], company: string): Promise<ManualBoard> {
   const db = getSupabase();
@@ -23,7 +24,7 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
   let cursor = 0;
   for (;;) {
     let query = db.from("worker_employment_periods")
-      .select("id,worker_id,company_id,recruiter_id,employment_type,start_date,end_date,lock_start,lock_end")
+      .select("id,worker_id,company_id,recruiter_id,employment_type,start_date,end_date,lock_start,lock_end,kpi_excluded")
       .lte("start_date", days[days.length - 1]).or(`end_date.is.null,end_date.gte.${days[0]}`)
       .gt("id", cursor).order("id").limit(PAGE);
     if (company) query = query.in("company_id", companyIds);
@@ -34,15 +35,33 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
     if (page.length < PAGE) break;
     cursor = Number(page[page.length - 1].id);
   }
-  const people = new Map<number, { full_name: string; status: string }>();
+  const savedIds = new Set<number>();
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await db.from("worker_period_timesheets").select("period_id")
+      .gte("work_date", days[0]).lte("work_date", days[days.length - 1]).order("period_id").order("work_date").range(offset, offset + PAGE - 1);
+    if (error) throw error;
+    for (const row of data ?? []) savedIds.add(Number(row.period_id));
+    if ((data?.length ?? 0) < PAGE) break;
+  }
+  const known = new Set(periods.map((p) => Number(p.id)));
+  const missing = [...savedIds].filter((id) => !known.has(id));
+  for (let i = 0; i < missing.length; i += BATCH) {
+    let query = db.from("worker_employment_periods")
+      .select("id,worker_id,company_id,recruiter_id,employment_type,start_date,end_date,lock_start,lock_end,kpi_excluded").in("id", missing.slice(i, i + BATCH));
+    if (company) query = query.in("company_id", companyIds);
+    const { data, error } = await query;
+    if (error) throw error;
+    periods.push(...(data ?? []) as Period[]);
+  }
+  const people = new Map<number, { full_name: string; status: string; staff_profile_id: number | null }>();
   const names = new Map<number, string>();
   const rows: ManualEntry[] = [];
   const chunks = (ids: number[]) => Array.from({ length: Math.ceil(ids.length / BATCH) }, (_, i) => ids.slice(i * BATCH, (i + 1) * BATCH));
   const tasks: Array<() => Promise<void>> = [
     ...chunks([...new Set(periods.map((p) => Number(p.worker_id)))]).map((ids) => async () => {
-      const { data, error } = await db.from("workers").select("id,full_name,status").in("id", ids);
+      const { data, error } = await db.from("workers").select("id,full_name,status,staff_profile_id").in("id", ids);
       if (error) throw error;
-      for (const w of data ?? []) people.set(Number(w.id), { full_name: String(w.full_name), status: String(w.status) });
+      for (const w of data ?? []) people.set(Number(w.id), { full_name: String(w.full_name), status: String(w.status), staff_profile_id: w.staff_profile_id });
     }),
     ...chunks([...new Set(periods.map((p) => Number(p.recruiter_id)).filter((id) => id > 0))]).map((ids) => async () => {
       const { data, error } = await db.from("staff").select("id,full_name").in("id", ids);
@@ -67,12 +86,14 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
     }),
   ];
   for (let i = 0; i < tasks.length; i += 4) await Promise.all(tasks.slice(i, i + 4).map((task) => task()));
-  const workers: ManualWorker[] = periods.map((p) => ({
+  const worked = new Set(rows.filter((r) => !r.absent && Number(r.hours) > 0).map((r) => Number(r.period_id)));
+  const workers: ManualWorker[] = periods.filter((p) => people.has(Number(p.worker_id)) && !people.get(Number(p.worker_id))?.staff_profile_id &&
+    (employmentOverlapsPeriod(p.start_date, p.end_date, days[0], days[days.length - 1]) || worked.has(Number(p.id)))).map((p) => ({
     id: Number(p.id), workerId: Number(p.worker_id), name: people.get(Number(p.worker_id))?.full_name ?? "Chưa cập nhật",
     company: companies.get(Number(p.company_id)) || "Chưa có công ty", recruiter: names.get(Number(p.recruiter_id)) ?? "",
     recruiterId: p.recruiter_id == null ? null : Number(p.recruiter_id), employmentType: p.employment_type ?? "",
     status: p.end_date ? "resigned" : people.get(Number(p.worker_id))?.status ?? "working",
-    startDate: p.start_date, endDate: p.end_date, lockStart: p.lock_start, lockEnd: p.lock_end,
+    startDate: p.start_date, endDate: p.end_date, lockStart: p.lock_start, lockEnd: p.lock_end, kpiExcluded: p.kpi_excluded,
   }));
   return { workers, rows };
 }

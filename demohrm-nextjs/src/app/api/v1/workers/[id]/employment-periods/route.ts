@@ -24,10 +24,17 @@ async function change(req: Request, ctx: Context, close: boolean): Promise<Respo
     const worker = idOf((await ctx.params).id);
     const body = await readBody(req);
     const company = idOf(body.company_id), period = idOf(body.period_id), recruiter = idOf(body.recruiter_id);
-    if (!worker || (close ? !period : !company || !["official", "seasonal"].includes(String(body.employment_type)))) {
+    if (!worker || (close ? !period : !company || !["official", "seasonal", "probation"].includes(String(body.employment_type)))) {
       return json({ message: "Thông tin đợt làm việc không hợp lệ." }, 400);
     }
     const db = getSupabase();
+    if (["recruiter", "coordinator"].includes(auth.staffRole)) {
+      const { data: owner, error } = await db.from("workers").select("recruiter_id").eq("id", worker).maybeSingle();
+      if (error) throw error;
+      if (!owner || Number(owner.recruiter_id) !== Number(auth.staffId) || (!close && recruiter !== Number(auth.staffId))) {
+        return json({ message: "Bạn chỉ được thao tác hồ sơ mình tư vấn và không được đổi người phụ trách." }, 403);
+      }
+    }
     const result = close ? await db.rpc("close_worker_period", { p_worker: worker, p_period: period })
       : await db.rpc("open_worker_period", { p_worker: worker, p_company: company, p_recruiter: recruiter || null, p_type: body.employment_type });
     if (result.error) throw result.error;

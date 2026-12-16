@@ -19,6 +19,7 @@ export type ManualWorker = {
   endDate: string | null;
   lockStart: boolean;
   lockEnd: boolean;
+  kpiExcluded?: boolean;
 };
 
 export type ManualBoard = { workers: ManualWorker[]; rows: ManualEntry[] };

@@ -43,7 +43,7 @@ export function WorkerEmploymentPeriods({ workerId }: { workerId: number }) {
     {open && <div className="mb-3 grid gap-2 sm:grid-cols-3">
       <Field label="Công ty"><select className={inputClass} value={company} onChange={(e) => setCompany(e.target.value)}><option value="">Chọn công ty</option>
         {companies.map((c) => <option key={c.id} value={c.id}>{c.short_name}</option>)}</select></Field>
-      <Field label="Loại lao động"><select className={inputClass} value={type} onChange={(e) => setType(e.target.value)}><option value="seasonal">Thời vụ</option><option value="official">Chính thức</option></select></Field>
+      <Field label="Loại lao động"><select className={inputClass} value={type} onChange={(e) => setType(e.target.value)}><option value="seasonal">Thời vụ</option><option value="official">Chính thức</option><option value="probation">Thử việc</option></select></Field>
       <Field label="Sale phụ trách"><select className={inputClass} value={recruiter} onChange={(e) => setRecruiter(e.target.value)}><option value="">Chưa chọn</option>
         {staff.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}</select></Field>
       <Button disabled={!company || busy} onClick={() => void change()}>Bắt đầu hôm nay</Button>
@@ -51,7 +51,7 @@ export function WorkerEmploymentPeriods({ workerId }: { workerId: number }) {
     {!periods.length && <p className="text-sm text-slate-500">Chưa có đợt tính công.</p>}
     {periods.map((p) => <div key={p.id} className="flex flex-wrap items-center gap-2 border-t border-blue-100 py-2 text-sm">
       <strong>{companies.find((c) => c.id === p.company_id)?.short_name ?? "Chưa có công ty"}</strong>
-      <span>{p.employment_type === "official" ? "Chính thức" : "Thời vụ"} · {p.start_date} – {p.end_date ?? "Đang làm"}</span>
+      <span>{p.employment_type === "official" ? "Chính thức" : p.employment_type === "probation" ? "Thử việc" : "Thời vụ"} · {p.start_date} – {p.end_date ?? "Đang làm"}</span>
       {canEdit && !p.end_date && <Button size="sm" variant="outline" disabled={busy} onClick={() => { if (window.confirm("Kết thúc đợt này hôm nay?")) void change(p.id); }}>Kết thúc hôm nay</Button>}
     </div>)}
   </section>;

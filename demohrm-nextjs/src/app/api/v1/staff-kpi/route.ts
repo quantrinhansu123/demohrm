@@ -46,8 +46,9 @@ export async function GET(req: Request): Promise<Response> {
       }
       return entries;
     };
-    const [staff, entries] = await Promise.all([readStaff(), readEntries()]);
-    return json({ staff, entries });
+    const [staff, entries, exclusions] = await Promise.all([readStaff(), readEntries(), db.from("staff_kpi_exclusions").select("staff_id").eq("kpi_month", month)]);
+    if (exclusions.error) throw exclusions.error;
+    return json({ staff, entries, excluded: (exclusions.data ?? []).map((r) => Number(r.staff_id)) });
   } catch (error) { return apiError(error); }
 }
 
@@ -77,10 +78,14 @@ export async function POST(req: Request): Promise<Response> {
     }
     const db = getSupabase();
     if (rows.length) {
+      const { error: restoreError } = await db.from("staff_kpi_exclusions").delete().eq("kpi_month", month).in("staff_id", rows.map((r) => r.staff_id));
+      if (restoreError) throw restoreError;
       const { error } = await db.from("staff_monthly_kpi").upsert(rows, { onConflict: "staff_id,kpi_month" });
       if (error) throw error;
     }
     if (clears.length) {
+      const { error: exclusionError } = await db.from("staff_kpi_exclusions").upsert(clears.map((id) => ({ staff_id: id, kpi_month: month })), { onConflict: "staff_id,kpi_month" });
+      if (exclusionError) throw exclusionError;
       const { error } = await db.from("staff_monthly_kpi").delete().eq("kpi_month", month).in("staff_id", clears);
       if (error) throw error;
     }

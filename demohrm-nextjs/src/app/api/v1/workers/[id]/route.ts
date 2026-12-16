@@ -163,6 +163,18 @@ export async function PATCH(
       return json({ error: "forbidden", message: "Bạn không có quyền đặt trạng thái Blacklist." }, 403);
     }
 
+    const { data: owner, error: ownerError } = await getSupabase().from("workers").select("created_by,recruiter_id,manager_id").eq("id", id).maybeSingle();
+    if (ownerError) throw ownerError;
+    if (!owner) return json({ error: "not_found", message: "Không tìm thấy hồ sơ." }, 404);
+    if (["recruiter", "coordinator"].includes(auth.staffRole)) {
+      if ((raw["recruiter_id"] !== undefined && Number(raw["recruiter_id"]) !== Number(owner.recruiter_id)) || (raw["manager_id"] !== undefined && Number(raw["manager_id"]) !== Number(owner.manager_id))) {
+        return json({ error: "forbidden", message: "Bạn không được đổi người phụ trách." }, 403);
+      }
+      if (raw["status"] !== undefined && Number(owner.recruiter_id) !== Number(auth.staffId)) {
+        return json({ error: "forbidden", message: "Chỉ nhân viên tư vấn của hồ sơ được đổi trạng thái." }, 403);
+      }
+    }
+
     const nextStatus = typeof body["status"] === "string" ? body["status"] : null;
     if (nextStatus) {
       const { data: current, error: currentError } = await getSupabase()

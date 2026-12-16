@@ -34,7 +34,7 @@ export type WorkerStatus =
   | "Ứng viên"
   | "Blacklist";
 
-export type WorkerType = "Thời vụ" | "Chính thức";
+export type WorkerType = "Thời vụ" | "Chính thức" | "Thử việc";
 
 export interface WorkAssignment {
   id: string;

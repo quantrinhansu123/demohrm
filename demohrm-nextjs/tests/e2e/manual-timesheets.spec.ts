@@ -104,8 +104,9 @@ test("nhập công theo công ty, ngày và người lao động", async ({ page
   await page.getByRole("button", { name: "Sửa công Trần Minh An" }).click();
   const lockedDialog = page.getByRole("dialog");
   await expect(lockedDialog.getByLabel("Giờ Trần Minh An 2026-11-26")).toBeEnabled();
-  await expect(lockedDialog.getByText("Nghỉ việc · Không thể sửa")).toBeVisible();
-  await expect(lockedDialog.getByLabel("Giờ Trần Minh An 2026-12-02")).toHaveCount(0);
+  await expect(lockedDialog.getByText("Nghỉ việc · Không thể sửa")).toHaveCount(0);
+  await expect(lockedDialog.getByLabel("Giờ Trần Minh An 2026-12-02")).toBeEnabled();
+  await expect(lockedDialog.getByLabel("Giờ Trần Minh An 2026-12-25")).toBeEnabled();
   await lockedDialog.getByRole("button", { name: "Hủy" }).click();
   const scrollStyle = await page.locator(".timesheet-table-scroll").first().evaluate((element) => ({
     thumb: getComputedStyle(element, "::-webkit-scrollbar-thumb").backgroundColor,
@@ -148,4 +149,72 @@ test("nhập công theo công ty, ngày và người lao động", async ({ page
   const modalBox = await dialog.locator(".timesheet-scroll").boundingBox();
   expect(modalBox?.width).toBeLessThanOrEqual(375);
   await shot(page, testInfo, "nhap-cong-di-dong");
+});
+
+
+test("ban giám đốc quản lý nghỉ việc và giới hạn bỏ KPI", async ({ page }, testInfo) => {
+  await page.clock.install({ time: new Date("2026-12-16T03:00:00Z") });
+  const workers = [1, 2].map((id) => ({ id, workerId: id, name: `NLĐ kiểm thử ${id}`, company: "AMO", recruiter: "Sale", recruiterId: 20,
+    status: "working", employmentType: "probation", startDate: "2026-12-01", endDate: null, lockStart: false, lockEnd: false }));
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/companies")) return route.fulfill({ json: [{ id: 7, short_name: "AMO" }] });
+    if (path.endsWith("/manual-timesheets/board")) return route.fulfill({ json: { workers, rows: Array.from({ length: 5 }, (_, i) => ({ period_id: 1, work_date: `2026-12-0${i + 1}`, hours: 8, shift_type: "day", absent: false })) } });
+    if (path.includes("/manual-timesheets/periods/")) {
+      const body = route.request().postDataJSON();
+      return route.fulfill({ json: { endDate: null, kpiExcluded: body.action === "exclude_kpi" } });
+    }
+    return route.fulfill({ json: [] });
+  });
+  await signIn(page, "director");
+  await page.goto("/");
+  await waitWorkspace(page);
+  await page.getByRole("button", { name: "Bảng công", exact: true }).click();
+  await page.getByRole("button", { name: "Nhập công theo công ty" }).click();
+  const fiveDays = page.getByRole("row").filter({ hasText: "NLĐ kiểm thử 1" });
+  const noDays = page.getByRole("row").filter({ hasText: "NLĐ kiểm thử 2" });
+  await expect(fiveDays.getByRole("button", { name: "Không tính KPI", exact: true })).toBeDisabled();
+  await expect(noDays.getByRole("button", { name: "Không tính KPI", exact: true })).toBeEnabled();
+  const response = page.waitForResponse((r) => r.url().includes("/manual-timesheets/periods/2") && r.request().method() === "POST");
+  await noDays.getByRole("button", { name: "Không tính KPI", exact: true }).click();
+  await response;
+  await expect(noDays.getByRole("button", { name: "Tính lại KPI", exact: true })).toBeVisible();
+  await expect(noDays.getByRole("button", { name: "Đã nghỉ", exact: true })).toBeVisible();
+  await shot(page, testInfo, "nhap-cong-quan-ly-kpi");
+});
+
+
+test("NLĐ đã nghỉ 29/11 chưa có công vẫn nhập được từ 26/11 đến 29/11", async ({ page }, testInfo) => {
+  await page.clock.install({ time: new Date("2026-12-16T03:00:00Z") });
+  let saved: Array<{ period_id: number; work_date: string; hours: number }> = [];
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/companies")) return route.fulfill({ json: [{ id: 7, short_name: "AMO" }] });
+    if (path.endsWith("/manual-timesheets/board")) return route.fulfill({ json: { workers: [{ id: 901, workerId: 901,
+      name: "NLĐ vào 21-11 nghỉ 29-11", company: "AMO", recruiter: "Sale", recruiterId: 20, status: "resigned",
+      employmentType: "seasonal", startDate: "2026-11-21", endDate: "2026-11-29", lockStart: false, lockEnd: true }], rows: [] } });
+    if (path.endsWith("/manual-timesheets") && route.request().method() === "POST") {
+      saved = route.request().postDataJSON().entries;
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.fulfill({ json: [] });
+  });
+  await signIn(page, "admin");
+  await page.goto("/");
+  await waitWorkspace(page);
+  await page.getByRole("button", { name: "Bảng công", exact: true }).click();
+  await page.getByRole("button", { name: "Nhập công theo công ty" }).click();
+  const row = page.getByRole("row").filter({ hasText: "NLĐ vào 21-11 nghỉ 29-11" });
+  await expect(row).toBeVisible();
+  await page.getByRole("button", { name: "Sửa công NLĐ vào 21-11 nghỉ 29-11" }).click();
+  const dialog = page.getByRole("dialog");
+  for (const day of [26, 27, 28, 29]) await dialog.getByLabel(`Giờ NLĐ vào 21-11 nghỉ 29-11 2026-11-${day}`).fill("8");
+  const response = page.waitForResponse((r) => r.url().endsWith("/manual-timesheets") && r.request().method() === "POST");
+  await dialog.getByRole("button", { name: "Lưu công", exact: true }).click();
+  await response;
+  await expect(dialog).toBeHidden();
+  expect(saved.map((e) => e.work_date)).toEqual(["2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29"]);
+  expect(saved.every((e) => e.hours === 8)).toBe(true);
+  await expect(row.getByRole("cell", { name: "8N", exact: true })).toHaveCount(4);
+  await shot(page, testInfo, "nhap-cong-nld-nghi-29-11");
 });

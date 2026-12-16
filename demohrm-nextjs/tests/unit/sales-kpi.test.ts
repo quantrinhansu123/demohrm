@@ -18,3 +18,10 @@ test("KPI sale phân biệt đợt, ngày nghỉ và chính thức chưa nhập 
   ];
   assert.deepEqual(calculateSalesKpi({ workers, rows }), [{ staffId: 7, value: 4 }, { staffId: 8, value: 1 }]);
 });
+
+test("Thử việc tính ngày có công, bỏ KPI theo đợt không ảnh hưởng đợt khác", () => {
+  const excluded = { ...period(1, 10, "official"), kpiExcluded: true };
+  const probation = period(2, 11, "probation");
+  const rows = [1,2].map((id) => ({ period_id: id, work_date: "2026-12-01", hours: 8, shift_type: "day" as const, absent: false }));
+  assert.deepEqual(calculateSalesKpi({ workers: [excluded, probation], rows }), [{ staffId: 7, value: 1 }]);
+});

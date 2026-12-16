@@ -26,20 +26,13 @@ function draftOf(entry?: Entry): Draft {
   return { hours: entry?.hours == null ? "" : String(entry.hours), shift: entry?.shift_type ?? "day", absent: entry?.absent ?? false };
 }
 function dateLabel(date: string) { return date.split("-").reverse().join("/"); }
-function boundary(worker: Worker, date: string) {
-  if (date < worker.startDate || (worker.endDate && date > worker.endDate)) return "";
-  if (worker.lockEnd && date === worker.endDate) return "Nghỉ việc";
-  return "";
-}
-function inPeriod(worker: Worker, date: string) {
-  return date >= worker.startDate && (!worker.endDate || date <= worker.endDate);
-}
 const statusLabels: Record<string, string> = { working: "Đang làm", resigned: "Nghỉ việc", on_leave: "Tạm nghỉ", blacklisted: "Blacklist" };
 
 export function ManualTimesheetView({ active = true }: { active?: boolean }) {
   const { companies } = useApp();
   const { staff, access } = useSession();
   const canEdit = access.canEditWorker || staff?.role === "admin" || staff?.role === "recruiter";
+  const canManage = staff?.role === "director" || staff?.role === "deputy_director";
   const canEditPeriod = (worker: Worker) => canEdit && (staff?.role !== "recruiter" || worker.recruiterId === staff.id);
   const [month, setMonth] = useState(currentMonth);
   const [company, setCompany] = useState("");
@@ -121,7 +114,7 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
       const worker = workers.find((w) => w.id === editor.workerId);
       return worker && canEditPeriod(worker) ? days.map((date) => ({ worker, date })) : [];
     }
-    return workers.filter((w) => canEditPeriod(w) && (w.company || "Chưa có công ty") === editor.company && inPeriod(w, editor.date) &&
+    return workers.filter((w) => canEditPeriod(w) && (w.company || "Chưa có công ty") === editor.company &&
       (!statusFilter || w.status === statusFilter) && (!typeFilter || w.employmentType === typeFilter)).map((worker) => ({ worker, date: editor.date }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, workers, days, statusFilter, typeFilter, canEdit, staff]);
@@ -143,7 +136,6 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
   async function save() {
     const changes: Array<{ id: number; date: string; draft: Draft }> = [];
     for (const cell of editCells) {
-      if (!inPeriod(cell.worker, cell.date) || boundary(cell.worker, cell.date)) continue;
       const draft = drafts.get(key(cell.worker.id, cell.date));
       if (!draft) continue;
       const hours = draft.hours.trim();
@@ -179,6 +171,17 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
     } catch (e) {
       setEditError(e instanceof Error ? e.message : "Lưu công thất bại.");
     } finally { setSaving(false); }
+  }
+
+  async function periodAction(worker: Worker, action: string, employmentType?: string) {
+    try {
+      setError("");
+      const result = await apiPost<{ endDate: string | null; kpiExcluded: boolean }>(`/manual-timesheets/periods/${worker.id}`, { action, month, employmentType });
+      setWorkers((old) => old.map((w) => w.id === worker.id ? { ...w, endDate: result.endDate, status: result.endDate ? "resigned" : w.status,
+        kpiExcluded: result.kpiExcluded, employmentType: employmentType ?? w.employmentType } : w));
+      cache.current.clear();
+      window.dispatchEvent(new Event("worker-timesheets-changed"));
+    } catch (e) { setError(e instanceof Error ? e.message : "Không lưu được thay đổi."); }
   }
 
   async function downloadExcel() {
@@ -227,13 +230,13 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
           <option value="">Tất cả</option>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
         <label className="flex items-center gap-2">Loại lao động <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="rounded-lg border bg-white px-2 py-1.5">
-          <option value="">Tất cả</option><option value="official">Chính thức</option><option value="seasonal">Thời vụ</option>
+          <option value="">Tất cả</option><option value="official">Chính thức</option><option value="seasonal">Thời vụ</option><option value="probation">Thử việc</option>
         </select></label>
       </div>
       {exportError && <p role="alert" className="mb-3 rounded-lg bg-rose-50 p-3 text-rose-700">{exportError}</p>}
       {loading && <p>Đang tải bảng công...</p>}
       {error && <p role="alert" className="mb-3 rounded-lg bg-rose-50 p-3 text-rose-700">{error}</p>}
-      {!loading && !error && groups.length === 0 && <p>Không có người lao động đang làm.</p>}
+      {!loading && !error && groups.length === 0 && <p>Không có người lao động trong kỳ công này.</p>}
       {!loading && !error && groups.map(([name, people]) => <details open key={name} className="mb-4 rounded-xl border border-slate-200 bg-white">
         <summary className="cursor-pointer rounded-xl bg-[#eaf2ff] px-4 py-3 font-bold text-[#0052cc] hover:bg-[#dceaff]">{name} · {people.length} người</summary>
         <div className="timesheet-table-scroll overflow-x-auto p-2">
@@ -259,7 +262,7 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
                   {worker.status === "blacklisted" && <span className="rounded-full bg-slate-300 px-2 py-0.5 text-[11px] font-semibold text-slate-700">Blacklist</span>}
                 </span>
                 <div className="mt-0.5 text-[11px] font-normal leading-snug text-slate-500">
-                  {worker.employmentType === "official" ? "Chính thức" : worker.employmentType === "seasonal" ? "Thời vụ" : "Chưa phân loại"}
+                  {worker.employmentType === "official" ? "Chính thức" : worker.employmentType === "seasonal" ? "Thời vụ" : worker.employmentType === "probation" ? "Thử việc" : "Chưa phân loại"}
                   {` · ${statusLabels[worker.status] ?? worker.status} · Đợt ${dateLabel(worker.startDate)}`}
                   {worker.endDate ? ` – ${dateLabel(worker.endDate)}` : ""}
                 </div>
@@ -269,13 +272,22 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
               <td className="border px-3">{worker.recruiter || "—"}</td>
               {days.map((date) => {
                 const entry = entries.get(key(worker.id, date));
-                const edge = boundary(worker, date);
-                return <td key={date} className={`min-w-9 border px-1 ${edge || !inPeriod(worker, date) ? "bg-slate-100 text-slate-500" : entry?.absent ? "bg-amber-50 text-amber-700" : ""}`}>
-                  {edge || (entry ? entry.absent ? "X" : `${entry.hours}${entry.shift_type === "night" ? "Đ" : "N"}` : "")}
+                return <td key={date} className={`min-w-9 border px-1 ${entry?.absent ? "bg-amber-50 text-amber-700" : ""}`}>
+                  {entry ? entry.absent ? "X" : `${entry.hours}${entry.shift_type === "night" ? "Đ" : "N"}` : ""}
                 </td>;
               })}
               <td className="sticky right-0 border bg-white px-2"><Button size="icon-xs" variant="outline" className="cursor-pointer text-[#0052cc] hover:bg-blue-50 disabled:cursor-not-allowed" disabled={!canEditPeriod(worker)}
-                aria-label={`Sửa công ${worker.name}`} title="Sửa công" onClick={() => openEditor({ workerId: worker.id })}><Pencil size={15} aria-hidden="true" /></Button></td>
+                aria-label={`Sửa công ${worker.name}`} title="Sửa công" onClick={() => openEditor({ workerId: worker.id })}><Pencil size={15} aria-hidden="true" /></Button>
+                {canManage && <div className="flex flex-col gap-1 py-1 text-xs">
+                  {!worker.endDate && <button className="cursor-pointer text-rose-600" onClick={() => void periodAction(worker, "resign")}>Đã nghỉ</button>}
+                  <button className="cursor-pointer text-blue-700 disabled:cursor-not-allowed disabled:opacity-40" disabled={!worker.kpiExcluded && totals.working >= 5}
+                    title="Chỉ được bỏ tính KPI khi dưới 5 ngày công" onClick={() => void periodAction(worker, worker.kpiExcluded ? "include_kpi" : "exclude_kpi")}>
+                    {worker.kpiExcluded ? "Tính lại KPI" : "Không tính KPI"}</button>
+                  <select aria-label={`Loại lao động ${worker.name}`} value={worker.employmentType} onChange={(e) => void periodAction(worker, "type", e.target.value)}>
+                    <option value="seasonal">Thời vụ</option><option value="official">Chính thức</option><option value="probation">Thử việc</option>
+                  </select>
+                </div>}
+              </td>
             </tr>;
             })}</tbody>
           </table>
@@ -295,11 +307,6 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
         {editCells.map(({ worker, date }) => {
           const k = key(worker.id, date);
           const draft = drafts.get(k) ?? draftOf(entries.get(k));
-          const edge = boundary(worker, date);
-          if (edge || !inPeriod(worker, date)) return <div role="row" key={k} className="timesheet-edit-row">
-            <span role="cell">{editor && "date" in editor ? worker.name : dateLabel(date)}</span>
-            <span role="cell" className="col-span-3 text-slate-500">{edge || "Ngoài đợt làm việc"} · Không thể sửa</span>
-          </div>;
           return <div role="row" key={k} className="timesheet-edit-row">
             <span role="cell" className="min-w-0 break-words">{editor && "date" in editor ? worker.name : dateLabel(date)}</span>
             <div role="cell"><input aria-label={`Giờ ${worker.name} ${date}`} inputMode="decimal" disabled={draft.absent} value={draft.hours}

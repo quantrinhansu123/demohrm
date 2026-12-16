@@ -180,8 +180,8 @@ export const VI_STATUS: Record<string, string> = {
   Blacklist: "blacklisted",
 };
 
-const EN_TYPE: Record<string, WorkerType> = { seasonal: "Thời vụ", official: "Chính thức" };
-export const VI_TYPE: Record<string, string> = { "Thời vụ": "seasonal", "Chính thức": "official" };
+const EN_TYPE: Record<string, WorkerType> = { seasonal: "Thời vụ", official: "Chính thức", probation: "Thử việc" };
+export const VI_TYPE: Record<string, string> = { "Thời vụ": "seasonal", "Chính thức": "official", "Thử việc": "probation" };
 
 const AVATARS = ["avatar-blue", "avatar-rose", "avatar-indigo", "avatar-purple", "avatar-emerald", "avatar-amber", "avatar-teal", "avatar-cyan"];
 

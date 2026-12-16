@@ -1,5 +1,5 @@
 export type ManualEntry = {
-  worker_id: number;
+  period_id: number;
   work_date: string;
   hours: number | null;
   shift_type: "day" | "night";
@@ -8,10 +8,17 @@ export type ManualEntry = {
 
 export type ManualWorker = {
   id: number;
+  workerId: number;
   name: string;
   company: string;
   recruiter: string;
   status: string;
+  recruiterId: number | null;
+  employmentType: string;
+  startDate: string;
+  endDate: string | null;
+  lockStart: boolean;
+  lockEnd: boolean;
 };
 
 export type ManualBoard = { workers: ManualWorker[]; rows: ManualEntry[] };

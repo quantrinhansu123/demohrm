@@ -346,8 +346,10 @@ export interface WorkerCreateBody {
   resign_date?: string | null;
 }
 
-export function createLiveWorker(body: WorkerCreateBody): Promise<LiveWorkerRow> {
-  return apiPost<LiveWorkerRow>("/workers", body);
+export async function createLiveWorker(body: WorkerCreateBody): Promise<LiveWorkerRow> {
+  const result = await apiPost<LiveWorkerRow>("/workers", body);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("worker-periods-changed"));
+  return result;
 }
 
 // ---- Giay to NLD (bucket worker-private, doc_type portrait | national_id) ----
@@ -431,7 +433,7 @@ export function dupFieldLabel(field: string): string {
   return field;
 }
 
-export function updateLiveWorker(id: number, body: {
+export async function updateLiveWorker(id: number, body: {
   full_name?: string;
   phone?: string;
   hometown?: string | null;
@@ -447,11 +449,15 @@ export function updateLiveWorker(id: number, body: {
   start_work_date?: string | null;
   resign_date?: string | null;
 }): Promise<unknown> {
-  return apiPatch(`/workers/${id}`, body);
+  const result = await apiPatch(`/workers/${id}`, body);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("worker-periods-changed"));
+  return result;
 }
 
-export function deleteLiveWorker(id: number): Promise<unknown> {
-  return apiDelete(`/workers/${id}`);
+export async function deleteLiveWorker(id: number): Promise<unknown> {
+  const result = await apiDelete(`/workers/${id}`);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("worker-periods-changed"));
+  return result;
 }
 
 // ---- Dot lam viec (live, view v_worker_assignments) ----

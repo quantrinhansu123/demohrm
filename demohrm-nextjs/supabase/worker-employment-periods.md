@@ -1,0 +1,13 @@
+# Đợt làm việc và KPI sale
+
+Sao lưu dữ liệu trước khi chạy `worker-employment-periods.sql` trong Supabase SQL Editor. Nếu chưa có bảng nhập công, chạy `manual-worker-timesheets.sql` trước. Triển khai ứng dụng sau khi migration hoàn tất.
+
+Migration sao chép công cũ sang đợt tương ứng và giữ bảng cũ để đối chiếu. Dữ liệu các đợt đã bị ghi đè trước đây cần đối chiếu và bổ sung thủ công. Ngày vào làm được nhập công. Ngày nghỉ việc được khóa cho các lần chuyển trạng thái mới theo ngày tại Việt Nam. Ngày suy đoán từ dữ liệu cũ không bị khóa.
+
+Nếu ngày vào và ngày nghỉ cũ bị đảo, migration dùng ngày sớm nhất và muộn nhất để tạo khoảng chuyển đổi, giữ nguyên hồ sơ gốc. Cần đối chiếu các hồ sơ này để xác định ngày làm việc thực tế.
+
+Trong hồ sơ NLĐ, mở **Điều Phối & Công Việc → Đợt làm việc tính công** để thêm hoặc kết thúc một đợt riêng tại công ty khác. Chuyển hồ sơ sang Nghỉ việc sẽ kết thúc mọi đợt đang mở. Xóa hồ sơ sẽ xóa lịch sử công của NLĐ.
+
+KPI sale tính mỗi ngày có giờ làm là một công. Lao động chính thức chưa có dòng công trong kỳ được tính một người cho mỗi sale. Dòng nghỉ được xem là đã nhập công và tính 0. KPI nhập tay vẫn được lưu riêng.
+
+Lưu ý quyền truy cập theo mô hình hiện tại của dự án, khóa `anon` có thể đọc đợt và đọc/ghi bảng công qua Data API, đồng thời gọi hàm mở/kết thúc đợt. Cần rà soát quyền Data API trước khi dùng trên production.

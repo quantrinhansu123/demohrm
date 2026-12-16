@@ -12,6 +12,7 @@ test("KPI nhân viên lọc tháng và lưu theo danh sách nhân sự", async (
   let writes = 0;
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/staff-kpi/sales")) return route.fulfill({ json: { sales: [] } });
     if (url.pathname.endsWith("/staff-kpi")) {
       if (route.request().method() === "POST") {
         const body = route.request().postDataJSON() as { month: string; entries: Array<{ staff_id: number; kpi_value: number | null }> };

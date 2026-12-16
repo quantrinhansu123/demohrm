@@ -11,16 +11,17 @@ test("nhập công theo công ty, ngày và người lao động", async ({ page
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
+    if (path.endsWith("/staff-kpi/sales")) return route.fulfill({ json: { sales: [] } });
     if (path.endsWith("/staff-kpi")) return route.fulfill({ json: { staff: [], entries: [] } });
     if (path.endsWith("/manual-timesheets/board")) {
       timesheetLoads++;
       const candidates = [
-        { id: 731, name: worker.full_name, company: worker.company, recruiter: worker.recruited_by, status: "working" },
-        { id: 732, name: "Trần Minh An", company: "Công ty B", recruiter: "", status: "Blacklist" },
+        { id: 731, workerId: 731, name: worker.full_name, company: worker.company, recruiter: worker.recruited_by, status: "working", employmentType: "official", startDate: "2026-11-01", endDate: null, lockStart: true, lockEnd: true },
+        { id: 732, workerId: 732, name: "Trần Minh An", company: "Công ty B", recruiter: "", status: "blacklisted", employmentType: "seasonal", startDate: "2026-11-26", endDate: "2026-12-02", lockStart: true, lockEnd: true },
       ];
       const company = url.searchParams.get("company");
       const workers = company ? candidates.filter((item) => item.company === company) : candidates;
-      const rows = [...entries.values()].filter((entry) => workers.some((item) => item.id === entry.worker_id))
+      const rows = [...entries.values()].filter((entry) => workers.some((item) => item.id === entry.period_id))
         .map((entry) => ({ ...entry, hours: entry.absent ? null : entry.hours }));
       return route.fulfill({ json: { workers, rows } });
     }
@@ -46,7 +47,7 @@ test("nhập công theo công ty, ngày và người lao động", async ({ page
     if (path.endsWith("/manual-timesheets")) {
       if (route.request().method() === "POST") {
         const body = route.request().postDataJSON() as { entries: Array<Record<string, unknown>> };
-        for (const entry of body.entries) entries.set(`${entry.worker_id}:${entry.work_date}`, entry);
+        for (const entry of body.entries) entries.set(`${entry.period_id}:${entry.work_date}`, entry);
         return route.fulfill({ json: { ok: true } });
       }
       timesheetLoads++;
@@ -100,6 +101,12 @@ test("nhập công theo công ty, ngày và người lao động", async ({ page
   const blacklistCell = page.getByRole("cell").filter({ hasText: "Trần Minh An" });
   await expect(blacklistCell).toHaveClass(/bg-slate-200/);
   await expect(blacklistCell.getByText("Blacklist", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Sửa công Trần Minh An" }).click();
+  const lockedDialog = page.getByRole("dialog");
+  await expect(lockedDialog.getByLabel("Giờ Trần Minh An 2026-11-26")).toBeEnabled();
+  await expect(lockedDialog.getByText("Nghỉ việc · Không thể sửa")).toBeVisible();
+  await expect(lockedDialog.getByLabel("Giờ Trần Minh An 2026-12-02")).toHaveCount(0);
+  await lockedDialog.getByRole("button", { name: "Hủy" }).click();
   const scrollStyle = await page.locator(".timesheet-table-scroll").first().evaluate((element) => ({
     thumb: getComputedStyle(element, "::-webkit-scrollbar-thumb").backgroundColor,
     pageScrollbar: getComputedStyle(document.querySelector(".timesheet-page-scroll")!).scrollbarWidth,

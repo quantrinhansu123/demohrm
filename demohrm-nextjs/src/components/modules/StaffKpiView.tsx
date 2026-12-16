@@ -22,13 +22,17 @@ function formatKpi(value: number) {
   return new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(value);
 }
 
-export function StaffKpiView() {
+export function StaffKpiView({ active = true }: { active?: boolean }) {
   const { access } = useSession();
   const [month, setMonth] = useState(currentMonth);
   const [staff, setStaff] = useState<Staff[]>([]);
   const staffLoaded = useRef(false);
   const monthCache = useRef(new Map<string, { at: number; entries: Kpi[] }>());
   const [kpis, setKpis] = useState<Map<number, number>>(new Map());
+  const [sales, setSales] = useState<Map<number, number>>(new Map());
+  const [salesError, setSalesError] = useState("");
+  const [salesLoading, setSalesLoading] = useState(true);
+  const [salesVersion, setSalesVersion] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [editor, setEditor] = useState<"all" | number | null>(null);
@@ -47,6 +51,28 @@ export function StaffKpiView() {
   const [deleteError, setDeleteError] = useState("");
 
   useEffect(() => {
+    const refresh = () => setSalesVersion((value) => value + 1);
+    window.addEventListener("worker-timesheets-changed", refresh);
+    window.addEventListener("worker-periods-changed", refresh);
+    return () => { window.removeEventListener("worker-timesheets-changed", refresh); window.removeEventListener("worker-periods-changed", refresh); };
+  }, []);
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    setSalesLoading(true);
+    void apiGet<{ sales: Array<{ staffId: number; value: number }> }>(`/staff-kpi/sales?month=${month}`, { signal: controller.signal })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setSales(new Map(data.sales.map((s) => [Number(s.staffId), Number(s.value)])));
+        setSalesError("");
+      }).catch((e: unknown) => {
+        if (!controller.signal.aborted) setSalesError(e instanceof Error ? e.message : "Không tính được KPI sale.");
+      }).finally(() => { if (!controller.signal.aborted) setSalesLoading(false); });
+    return () => controller.abort();
+  }, [month, salesVersion, active]);
+
+  useEffect(() => {
+    if (!active) return;
     const controller = new AbortController();
     const cached = monthCache.current.get(month);
     if (staffLoaded.current && cached && Date.now() - cached.at < 30_000) {
@@ -72,9 +98,9 @@ export function StaffKpiView() {
         if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Không tải được KPI.");
       }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [month]);
+  }, [month, active]);
 
-  const rows = useMemo(() => staff.filter((person) => kpis.has(person.id)), [staff, kpis]);
+  const rows = useMemo(() => staff.filter((person) => kpis.has(person.id) || sales.has(person.id)), [staff, kpis, sales]);
   const editable = useMemo(() => staff.filter((person) =>
     editor === "all" ? person.status === "active" : person.id === editor), [staff, editor]);
   const visible = useMemo(() => editable.filter((person) =>
@@ -198,15 +224,18 @@ export function StaffKpiView() {
     <div className="min-h-0 flex-1 overflow-auto p-5">
       {loading && <p>Đang tải KPI...</p>}
       {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-700">{error}</p>}
+      {salesError && <p role="alert" className="mb-3 rounded-lg bg-amber-50 p-3 text-amber-800">Không tính được KPI sale tự động. Kiểm tra migration đợt làm việc. {salesError}</p>}
+      <p className="mb-3 text-[13px] text-slate-500">KPI sale tự động tính theo ngày có công; lao động chính thức chưa nhập công tính 1 người.</p>
       {!loading && !error && <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="w-full min-w-[480px] text-left text-[13px]">
           <thead className="bg-[#0052cc] text-white"><tr>
-            {["STT", "Mã nhân viên", "Họ và tên", "Chức danh", "KPI", "Thao tác"].map((label) => <th key={label} className="px-3 py-3">{label}</th>)}
+            {["STT", "Mã nhân viên", "Họ và tên", "Chức danh", "KPI nhập", "KPI sale tự động", "Thao tác"].map((label) => <th key={label} className="px-3 py-3">{label}</th>)}
           </tr></thead>
           <tbody>{rows.map((person, index) => <tr key={person.id} className="border-b border-slate-100 even:bg-slate-50">
             <td className="px-3 py-2">{index + 1}</td><td className="px-3 py-2">{person.code}</td>
             <td className="px-3 py-2 font-medium">{person.full_name}</td><td className="px-3 py-2">{person.title || "—"}</td>
-            <td className="px-3 py-2 font-semibold text-[#0052cc]">{formatKpi(kpis.get(person.id) ?? 0)}</td>
+            <td className="px-3 py-2 font-semibold text-[#0052cc]">{kpis.has(person.id) ? formatKpi(kpis.get(person.id)!) : "—"}</td>
+            <td className="px-3 py-2 font-semibold text-[#0052cc]">{salesLoading || salesError ? "—" : sales.has(person.id) ? formatKpi(sales.get(person.id)!) : "—"}</td>
             <td className="px-3 py-2">{access.canManageAccounts && <div className="flex items-center gap-2">
               <Button size="icon-xs" variant="outline" className="cursor-pointer text-[#0052cc]"
                 aria-label={`Sửa KPI ${person.full_name}`} title="Sửa KPI" onClick={() => openEditor(person.id)}><Pencil size={15} /></Button>

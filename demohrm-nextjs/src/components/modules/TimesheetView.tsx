@@ -159,8 +159,8 @@ export function TimesheetView() {
     </nav>
     <div className="min-h-0 flex-1">
       {tab === "attendance" && <AttendanceTimesheetView />}
-      {visited.manual && <div className="h-full" hidden={tab !== "manual"}><ManualTimesheetView /></div>}
-      {visited.kpi && <div className="h-full" hidden={tab !== "kpi"}><StaffKpiView /></div>}
+      {visited.manual && <div className="h-full" hidden={tab !== "manual"}><ManualTimesheetView active={tab === "manual"} /></div>}
+      {visited.kpi && <div className="h-full" hidden={tab !== "kpi"}><StaffKpiView active={tab === "kpi"} /></div>}
     </div>
   </section>;
 }

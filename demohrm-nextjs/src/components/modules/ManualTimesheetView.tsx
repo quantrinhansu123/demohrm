@@ -239,7 +239,8 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
         <div className="timesheet-table-scroll overflow-x-auto p-2">
           <table className="min-w-max border-collapse text-center text-[13px]">
             <thead><tr className="bg-[#0052cc] text-white">
-              <th className="border px-3 py-2">STT</th><th className="border px-4 py-2 text-left">HỌ VÀ TÊN</th>
+              <th className="sticky left-0 z-20 box-border w-12 min-w-12 max-w-12 border bg-[#0052cc] px-1 py-2">STT</th>
+              <th className="sticky left-12 z-20 box-border w-[180px] min-w-[180px] max-w-[180px] border bg-[#0052cc] px-3 py-2 text-left shadow-[3px_0_4px_-3px_#64748b]">HỌ VÀ TÊN</th>
               <th className="border px-3">SL ngày đi làm</th><th className="border px-3">SL ngày nghỉ</th><th className="border px-3">SALE</th>
               {days.map((date) => <th key={date} className="border px-1"><button type="button" disabled={!canEdit} title={dateLabel(date)} onClick={() => openEditor({ date, company: name })} className="min-w-8 cursor-pointer py-2 underline-offset-2 hover:underline disabled:cursor-not-allowed">{Number(date.slice(-2))}</button></th>)}
               <th className="sticky right-0 border bg-[#0052cc] px-3">Thao tác</th>
@@ -252,12 +253,11 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
                 return count;
               }, { working: 0, absent: 0 });
               return <tr key={worker.id} className="even:bg-slate-50">
-              <td className="border px-3">{index + 1}</td>
-              <td className={`border px-4 py-2 text-left font-medium ${worker.status === "blacklisted" ? "bg-slate-200 text-slate-600" : ""}`}>
-                <span className="inline-flex items-center gap-2">{worker.name}
+              <td className={`sticky left-0 z-10 box-border w-12 min-w-12 max-w-12 border px-1 ${index % 2 ? "bg-slate-50" : "bg-white"}`}>{index + 1}</td>
+              <td className={`sticky left-12 z-10 box-border w-[180px] min-w-[180px] max-w-[180px] border px-3 py-2 text-left font-medium shadow-[3px_0_4px_-3px_#64748b] ${worker.status === "blacklisted" ? "bg-slate-200 text-slate-600" : index % 2 ? "bg-slate-50" : "bg-white"}`}>
+                <span className="flex flex-wrap items-center gap-1">{worker.name}
                   {worker.status === "blacklisted" && <span className="rounded-full bg-slate-300 px-2 py-0.5 text-[11px] font-semibold text-slate-700">Blacklist</span>}
                 </span>
-                <div className="text-[11px] font-normal text-slate-500">{worker.employmentType === "official" ? "Chính thức" : worker.employmentType === "seasonal" ? "Thời vụ" : "Chưa phân loại"} · {statusLabels[worker.status] ?? worker.status} · Đợt {dateLabel(worker.startDate)}{worker.endDate ? ` – ${dateLabel(worker.endDate)}` : ""}</div>
               </td>
               <td className="border px-3 font-semibold text-[#0052cc]">{totals.working}</td>
               <td className="border px-3 font-semibold text-amber-700">{totals.absent}</td>

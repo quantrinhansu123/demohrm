@@ -20,9 +20,15 @@ export async function GET(req: Request): Promise<Response> {
     const readStaff = async () => {
       const staff: unknown[] = [];
       if (params.get("entriesOnly") === "1") return staff;
+      let includeInactiveDate = true;
       for (let offset = 0; ; offset += PAGE) {
-        const { data, error } = await db.from("staff").select("id,code,full_name,title,status")
+        let result = await db.from("staff").select(includeInactiveDate ? "id,code,full_name,title,status,inactive_since" : "id,code,full_name,title,status")
           .order("id").range(offset, offset + PAGE - 1);
+        if (includeInactiveDate && (result.error?.code === "42703" || result.error?.code === "PGRST204")) {
+          includeInactiveDate = false;
+          result = await db.from("staff").select("id,code,full_name,title,status").order("id").range(offset, offset + PAGE - 1);
+        }
+        const { data, error } = result;
         if (error) throw error;
         staff.push(...(data ?? []));
         if ((data?.length ?? 0) < PAGE) break;

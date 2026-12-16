@@ -258,6 +258,11 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
                 <span className="flex flex-wrap items-center gap-1">{worker.name}
                   {worker.status === "blacklisted" && <span className="rounded-full bg-slate-300 px-2 py-0.5 text-[11px] font-semibold text-slate-700">Blacklist</span>}
                 </span>
+                <div className="mt-0.5 text-[11px] font-normal leading-snug text-slate-500">
+                  {worker.employmentType === "official" ? "Chính thức" : worker.employmentType === "seasonal" ? "Thời vụ" : "Chưa phân loại"}
+                  {` · ${statusLabels[worker.status] ?? worker.status} · Đợt ${dateLabel(worker.startDate)}`}
+                  {worker.endDate ? ` – ${dateLabel(worker.endDate)}` : ""}
+                </div>
               </td>
               <td className="border px-3 font-semibold text-[#0052cc]">{totals.working}</td>
               <td className="border px-3 font-semibold text-amber-700">{totals.absent}</td>

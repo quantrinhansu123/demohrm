@@ -9,11 +9,18 @@ import { MonthYearPicker } from "@/components/ui/month-year-picker";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 
-type Staff = { id: number; code: string; full_name: string; title: string | null; status: string };
+type Staff = { id: number; code: string; full_name: string; title: string | null; status: string; inactive_since?: string | null };
 type Kpi = { staff_id: number; kpi_value: number };
 
 function currentMonth() {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
+  return payrollMonth(todayInVietnam());
+}
+function todayInVietnam() {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+function payrollMonth(date: string) {
+  const [year, month, day] = date.split("-").map(Number);
+  return day >= 26 ? new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 7) : date.slice(0, 7);
 }
 function normalize(value: string) {
   return value.toLocaleLowerCase("vi").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
@@ -100,7 +107,18 @@ export function StaffKpiView({ active = true }: { active?: boolean }) {
     return () => controller.abort();
   }, [month, active]);
 
-  const rows = useMemo(() => staff.filter((person) => kpis.has(person.id) || sales.has(person.id)), [staff, kpis, sales]);
+  const rows = useMemo(() => {
+    const periodEnd = `${month}-25`;
+    const today = todayInVietnam();
+    return staff.filter((person) => {
+      const hasKpi = kpis.has(person.id) || (sales.get(person.id) ?? 0) > 0;
+      if (person.status === "inactive") {
+        const stoppedInPeriod = payrollMonth(person.inactive_since || today) === month;
+        return hasKpi && stoppedInPeriod && today <= periodEnd;
+      }
+      return kpis.has(person.id) || sales.has(person.id);
+    });
+  }, [staff, kpis, sales, month]);
   const editable = useMemo(() => staff.filter((person) =>
     editor === "all" ? person.status === "active" : person.id === editor), [staff, editor]);
   const visible = useMemo(() => editable.filter((person) =>

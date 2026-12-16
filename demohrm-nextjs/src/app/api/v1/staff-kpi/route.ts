@@ -22,7 +22,7 @@ export async function GET(req: Request): Promise<Response> {
       if (params.get("entriesOnly") === "1") return staff;
       let includeInactiveDate = true;
       for (let offset = 0; ; offset += PAGE) {
-        let result = await db.from("staff").select(includeInactiveDate ? "id,code,full_name,title,status,inactive_since" : "id,code,full_name,title,status")
+        let result: { data: unknown[] | null; error: { code?: string; message: string } | null } = await db.from("staff").select(includeInactiveDate ? "id,code,full_name,title,status,inactive_since" : "id,code,full_name,title,status")
           .order("id").range(offset, offset + PAGE - 1);
         if (includeInactiveDate && (result.error?.code === "42703" || result.error?.code === "PGRST204")) {
           includeInactiveDate = false;

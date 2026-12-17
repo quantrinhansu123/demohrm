@@ -165,7 +165,7 @@ async function ensureStaffId(staff: LiveStaff[], known: Map<string, number>, nam
 
 export function WorkersView({ onViewDetail }: { onViewDetail: (w: Worker) => void }) {
   const { companies, staff } = useApp();
-  const { access } = useSession();
+  const { access, staff: sessionStaff } = useSession();
   const canDelete = access.canDelete;
   const canEdit = access.canEditWorker;
   const canCreate = access.canCreateWorker;
@@ -518,8 +518,8 @@ export function WorkersView({ onViewDetail }: { onViewDetail: (w: Worker) => voi
                     worker={w}
                     canDelete={canDelete}
                     canEdit={canEdit}
-                    canCloseWorker={canCloseWorker}
-                    canEditStatus={canEditStatus}
+                    canCloseWorker={canCloseWorker && w.recruiterId === sessionStaff?.id}
+                    canEditStatus={canEditStatus && w.recruiterId === sessionStaff?.id}
                     onView={onViewDetail}
                     onCloseDeal={setClosing}
                     onEdit={setEditing}

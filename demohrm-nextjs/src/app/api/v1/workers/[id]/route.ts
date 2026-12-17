@@ -167,11 +167,10 @@ export async function PATCH(
     if (ownerError) throw ownerError;
     if (!owner) return json({ error: "not_found", message: "Không tìm thấy hồ sơ." }, 404);
     if (["recruiter", "coordinator"].includes(auth.staffRole)) {
-      if ((raw["recruiter_id"] !== undefined && Number(raw["recruiter_id"]) !== Number(owner.recruiter_id)) || (raw["manager_id"] !== undefined && Number(raw["manager_id"]) !== Number(owner.manager_id))) {
+      const changesRecruiter = raw["recruiter_id"] !== undefined && Number(raw["recruiter_id"]) !== Number(owner.recruiter_id);
+      const changesManager = raw["manager_id"] !== undefined && Number(raw["manager_id"]) !== Number(owner.manager_id);
+      if (changesRecruiter || changesManager) {
         return json({ error: "forbidden", message: "Bạn không được đổi người phụ trách." }, 403);
-      }
-      if (raw["status"] !== undefined && Number(owner.recruiter_id) !== Number(auth.staffId)) {
-        return json({ error: "forbidden", message: "Chỉ nhân viên tư vấn của hồ sơ được đổi trạng thái." }, 403);
       }
     }
 
@@ -186,6 +185,9 @@ export async function PATCH(
       if (!current) return json({ error: "not_found", message: "Không tìm thấy hồ sơ." }, 404);
 
       const currentStatus = String(current.status ?? "");
+      if (nextStatus !== currentStatus && Number(owner.recruiter_id) !== Number(auth.staffId)) {
+        return json({ error: "forbidden", message: "Chỉ nhân viên tư vấn của hồ sơ được đổi trạng thái." }, 403);
+      }
       if (currentStatus === "candidate" && nextStatus === "working") {
         return json({
           error: "invalid_transition",

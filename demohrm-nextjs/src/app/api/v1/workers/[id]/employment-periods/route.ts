@@ -28,7 +28,7 @@ async function change(req: Request, ctx: Context, close: boolean): Promise<Respo
       return json({ message: "Thông tin đợt làm việc không hợp lệ." }, 400);
     }
     const db = getSupabase();
-    if (["recruiter", "coordinator"].includes(auth.staffRole)) {
+    {
       const { data: owner, error } = await db.from("workers").select("recruiter_id").eq("id", worker).maybeSingle();
       if (error) throw error;
       if (!owner || Number(owner.recruiter_id) !== Number(auth.staffId) || (!close && recruiter !== Number(auth.staffId))) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Download, MoreVertical, Pencil, Search, Trash2 } from "lucide-react";
 import { apiDownload, apiGet, apiPost } from "@/lib/api";
 import { useApp } from "@/lib/store";
@@ -30,6 +31,46 @@ function draftOf(entry?: Entry): Draft {
 }
 function dateLabel(date: string) { return date.split("-").reverse().join("/"); }
 const statusLabels: Record<string, string> = { working: "Đang làm", resigned: "Nghỉ việc", on_leave: "Tạm nghỉ", blacklisted: "Blacklist" };
+
+function TimesheetActions({ name, onEdit, onDelete }: { name: string; onEdit?: () => void; onDelete?: () => void }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<{ top: number; right: number } | null>(null);
+  useEffect(() => {
+    if (!position) return;
+    const close = (event: Event) => {
+      if (event.type === "pointerdown" && (menu.current?.contains(event.target as Node) || trigger.current?.contains(event.target as Node))) return;
+      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
+      setPosition(null);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [position]);
+  return <>
+    <button ref={trigger} type="button" aria-label={`Thao tác ${name}`} aria-expanded={!!position}
+      className="inline-flex cursor-pointer rounded-lg border p-1 text-slate-600 hover:bg-blue-50"
+      onClick={() => {
+        const rect = trigger.current?.getBoundingClientRect();
+        if (!rect) return;
+        setPosition((old) => old ? null : {
+          top: rect.bottom + 48 <= window.innerHeight ? rect.bottom + 4 : Math.max(4, rect.top - 44),
+          right: Math.max(4, window.innerWidth - rect.right),
+        });
+      }}><MoreVertical size={16} /></button>
+    {position && createPortal(<div ref={menu} className="fixed z-[100] flex gap-1 rounded-lg border bg-white p-1 shadow-lg" style={position}>
+      {onEdit && <button type="button" aria-label="Sửa công" title="Sửa công" className="cursor-pointer rounded p-2 text-[#0052cc] hover:bg-blue-50" onClick={() => { setPosition(null); onEdit(); }}><Pencil size={16} /></button>}
+      {onDelete && <button type="button" aria-label="Xóa bảng công tháng" title="Xóa bảng công tháng" className="cursor-pointer rounded p-2 text-rose-600 hover:bg-rose-50" onClick={() => { setPosition(null); onDelete(); }}><Trash2 size={16} /></button>}
+    </div>, document.body)}
+  </>;
+}
 
 export function ManualTimesheetView({ active = true }: { active?: boolean }) {
   const { companies } = useApp();
@@ -339,17 +380,10 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
                   {entry ? entry.absent ? "X" : `${entry.hours}${entry.shift_type === "night" ? "Đ" : "N"}` : ""}
                 </td>;
               })}
-              <td className="sticky right-0 border bg-white px-2"><Button size="icon-xs" variant="outline" className="cursor-pointer text-[#0052cc] hover:bg-blue-50 disabled:cursor-not-allowed" disabled={!canEditPeriod(worker)}
-                aria-label={`Sửa công ${worker.name}`} title="Sửa công" onClick={() => openEditor({ workerId: worker.id })}><Pencil size={15} aria-hidden="true" /></Button>
-                {canManage && <details className="relative ml-1 inline-block text-left">
-                  <summary aria-label={`Thao tác ${worker.name}`} className="inline-flex cursor-pointer list-none rounded-lg border p-1 text-slate-600 hover:bg-blue-50"><MoreVertical size={16} /></summary>
-                  <div className="absolute right-0 z-30 mt-1 w-44 rounded-lg border bg-white p-1 shadow-lg">
-                    {!worker.endDate && <button className="block w-full cursor-pointer rounded px-2 py-2 text-left text-xs hover:bg-slate-50" onClick={() => void periodAction(worker, "resign")}>Đã nghỉ</button>}
-                    <button className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-2 text-left text-xs text-rose-600 hover:bg-rose-50" onClick={(e) => {
-                      e.currentTarget.closest("details")?.removeAttribute("open"); setDeleteError(""); setDeletingMonth(worker);
-                    }}><Trash2 size={14} /> Xóa bảng công tháng</button>
-                  </div>
-                </details>}
+              <td className="sticky right-0 border bg-white px-2">{(canEditPeriod(worker) || canManage) &&
+                <TimesheetActions name={worker.name}
+                  onEdit={canEditPeriod(worker) ? () => openEditor({ workerId: worker.id }) : undefined}
+                  onDelete={canManage ? () => { setDeleteError(""); setDeletingMonth(worker); } : undefined} />}
               </td>
             </tr>;
             })}</tbody>

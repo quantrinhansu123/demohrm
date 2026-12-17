@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Pencil } from "lucide-react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Download, Pencil, Search } from "lucide-react";
 import { apiDownload, apiGet, apiPost } from "@/lib/api";
 import { useApp } from "@/lib/store";
 import { useSession } from "@/lib/session";
@@ -14,6 +14,9 @@ import { MonthYearPicker } from "@/components/ui/month-year-picker";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 
 type Entry = ManualEntry;
+function normalizeWorkerName(value: string) {
+  return value.toLocaleLowerCase("vi").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").trim();
+}
 type Worker = ManualWorker;
 type Draft = { hours: string; shift: "day" | "night"; absent: boolean };
 type Editor = { workerId: number } | { date: string; company: string };
@@ -41,10 +44,16 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [entries, setEntries] = useState<Map<string, Entry>>(new Map());
   const [loading, setLoading] = useState(true);
+  const [nameSearch, setNameSearch] = useState("");
+  const deferredSearch = useDeferredValue(nameSearch);
+  const searchTerm = normalizeWorkerName(deferredSearch);
+  const searchableNames = useMemo(() => new Map(workers.map((worker) => [worker.id, normalizeWorkerName(worker.name)])), [workers]);
   const [error, setError] = useState("");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [drafts, setDrafts] = useState<Map<string, Draft>>(new Map());
   const [saving, setSaving] = useState(false);
+  const pendingActions = useRef(new Set<number>());
+  const [pendingIds, setPendingIds] = useState<Set<number>>(new Set());
   const [editError, setEditError] = useState("");
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
@@ -100,6 +109,7 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
   const groups = useMemo(() => {
     const result = new Map<string, Worker[]>();
     for (const worker of workers) {
+      if (searchTerm && !searchableNames.get(worker.id)?.includes(searchTerm)) continue;
       if ((statusFilter && worker.status !== statusFilter) || (typeFilter && worker.employmentType !== typeFilter)) continue;
       const name = worker.company || "Chưa có công ty";
       const group = result.get(name) ?? [];
@@ -107,7 +117,7 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
       result.set(name, group);
     }
     return [...result].sort(([a], [b]) => a.localeCompare(b, "vi"));
-  }, [workers, statusFilter, typeFilter]);
+  }, [workers, statusFilter, typeFilter, searchTerm, searchableNames]);
   const editCells = useMemo(() => {
     if (!editor) return [];
     if ("workerId" in editor) {
@@ -115,9 +125,10 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
       return worker && canEditPeriod(worker) ? days.map((date) => ({ worker, date })) : [];
     }
     return workers.filter((w) => canEditPeriod(w) && (w.company || "Chưa có công ty") === editor.company &&
+      (!searchTerm || searchableNames.get(w.id)?.includes(searchTerm)) &&
       (!statusFilter || w.status === statusFilter) && (!typeFilter || w.employmentType === typeFilter)).map((worker) => ({ worker, date: editor.date }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor, workers, days, statusFilter, typeFilter, canEdit, staff]);
+  }, [editor, workers, days, statusFilter, typeFilter, canEdit, staff, searchTerm, searchableNames]);
 
   function openEditor(next: Editor) {
     if (!canEdit) return;
@@ -174,6 +185,11 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
   }
 
   async function periodAction(worker: Worker, action: string, employmentType?: string) {
+    if (pendingActions.current.has(worker.id)) return;
+    pendingActions.current.add(worker.id);
+    setPendingIds(new Set(pendingActions.current));
+    const optimistic = action === "exclude_kpi" || action === "include_kpi";
+    if (optimistic) setWorkers((old) => old.map((w) => w.id === worker.id ? { ...w, kpiExcluded: action === "exclude_kpi" } : w));
     try {
       setError("");
       const result = await apiPost<{ endDate: string | null; kpiExcluded: boolean }>(`/manual-timesheets/periods/${worker.id}`, { action, month, employmentType });
@@ -181,7 +197,13 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
         kpiExcluded: result.kpiExcluded, employmentType: employmentType ?? w.employmentType } : w));
       cache.current.clear();
       window.dispatchEvent(new Event("worker-timesheets-changed"));
-    } catch (e) { setError(e instanceof Error ? e.message : "Không lưu được thay đổi."); }
+    } catch (e) {
+      if (optimistic) setWorkers((old) => old.map((w) => w.id === worker.id ? { ...w, kpiExcluded: worker.kpiExcluded } : w));
+      setError(e instanceof Error ? e.message : "Không lưu được thay đổi.");
+    } finally {
+      pendingActions.current.delete(worker.id);
+      setPendingIds(new Set(pendingActions.current));
+    }
   }
 
   async function downloadExcel() {
@@ -226,6 +248,11 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
     <div className="timesheet-page-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-5">
       <p className="mb-3 text-[13px] text-slate-500">N = ngày · Đ = đêm · X = nghỉ. Bấm ngày để sửa theo ngày hoặc bấm biểu tượng bút chì để sửa theo người.</p>
       <div className="mb-3 flex flex-wrap gap-2 text-[13px]">
+        <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-500 focus-within:border-[#0052cc]">
+          <Search size={16} aria-hidden="true" />
+          <input type="search" aria-label="Tìm tên người lao động" placeholder="Tìm tên người lao động" value={nameSearch}
+            onChange={(e) => setNameSearch(e.target.value)} className="min-w-0 bg-transparent text-slate-800 outline-none" />
+        </label>
         <label className="flex items-center gap-2">Trạng thái <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="rounded-lg border bg-white px-2 py-1.5">
           <option value="">Tất cả</option>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
@@ -244,6 +271,7 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
             <thead><tr className="bg-[#0052cc] text-white">
               <th className="sticky left-0 z-20 box-border w-12 min-w-12 max-w-12 border bg-[#0052cc] px-1 py-2">STT</th>
               <th className="sticky left-12 z-20 box-border w-[180px] min-w-[180px] max-w-[180px] border bg-[#0052cc] px-3 py-2 text-left shadow-[3px_0_4px_-3px_#64748b]">HỌ VÀ TÊN</th>
+              {canManage && <><th className="whitespace-nowrap border px-3">Không tính KPI</th><th className="whitespace-nowrap border px-3">Loại lao động</th></>}
               <th className="border px-3">SL ngày đi làm</th><th className="border px-3">SL ngày nghỉ</th><th className="border px-3">SALE</th>
               {days.map((date) => <th key={date} className="border px-1"><button type="button" disabled={!canEdit} title={dateLabel(date)} onClick={() => openEditor({ date, company: name })} className="min-w-8 cursor-pointer py-2 underline-offset-2 hover:underline disabled:cursor-not-allowed">{Number(date.slice(-2))}</button></th>)}
               <th className="sticky right-0 border bg-[#0052cc] px-3">Thao tác</th>
@@ -267,6 +295,19 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
                   {worker.endDate ? ` – ${dateLabel(worker.endDate)}` : ""}
                 </div>
               </td>
+              {canManage && <>
+                <td className="border px-3 py-2">
+                  <input type="checkbox" aria-label={`Không tính KPI ${worker.name}`} checked={!!worker.kpiExcluded}
+                    className="h-4 w-4 cursor-pointer rounded accent-[#0052cc] disabled:cursor-not-allowed disabled:opacity-40"
+                    disabled={pendingIds.has(worker.id) || (!worker.kpiExcluded && totals.working >= 5)} title="Chỉ được bỏ tính KPI khi dưới 5 ngày công"
+                    onChange={(e) => void periodAction(worker, e.target.checked ? "exclude_kpi" : "include_kpi")} />
+                </td>
+                <td className="border px-3 py-2">
+                  <select className={`cursor-pointer rounded-lg border px-2 py-1 font-medium ${worker.employmentType === "official" ? "border-blue-200 bg-blue-50 text-blue-700" : worker.employmentType === "probation" ? "border-amber-200 bg-amber-50 text-amber-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`} aria-label={`Loại lao động ${worker.name}`} value={worker.employmentType} onChange={(e) => void periodAction(worker, "type", e.target.value)}>
+                    <option value="seasonal">Thời vụ</option><option value="official">Chính thức</option><option value="probation">Thử việc</option>
+                  </select>
+                </td>
+              </>}
               <td className="border px-3 font-semibold text-[#0052cc]">{totals.working}</td>
               <td className="border px-3 font-semibold text-amber-700">{totals.absent}</td>
               <td className="border px-3">{worker.recruiter || "—"}</td>
@@ -280,12 +321,6 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
                 aria-label={`Sửa công ${worker.name}`} title="Sửa công" onClick={() => openEditor({ workerId: worker.id })}><Pencil size={15} aria-hidden="true" /></Button>
                 {canManage && <div className="flex flex-col gap-1 py-1 text-xs">
                   {!worker.endDate && <button className="cursor-pointer text-rose-600" onClick={() => void periodAction(worker, "resign")}>Đã nghỉ</button>}
-                  <button className="cursor-pointer text-blue-700 disabled:cursor-not-allowed disabled:opacity-40" disabled={!worker.kpiExcluded && totals.working >= 5}
-                    title="Chỉ được bỏ tính KPI khi dưới 5 ngày công" onClick={() => void periodAction(worker, worker.kpiExcluded ? "include_kpi" : "exclude_kpi")}>
-                    {worker.kpiExcluded ? "Tính lại KPI" : "Không tính KPI"}</button>
-                  <select aria-label={`Loại lao động ${worker.name}`} value={worker.employmentType} onChange={(e) => void periodAction(worker, "type", e.target.value)}>
-                    <option value="seasonal">Thời vụ</option><option value="official">Chính thức</option><option value="probation">Thử việc</option>
-                  </select>
                 </div>}
               </td>
             </tr>;

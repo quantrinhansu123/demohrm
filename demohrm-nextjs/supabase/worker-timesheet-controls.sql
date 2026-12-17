@@ -32,7 +32,7 @@ begin
 end $$;
 
 create or replace function trangway.manage_timesheet_period(p_id bigint, p_action text, p_from date, p_to date, p_type text default null)
-returns jsonb language plpgsql set search_path = pg_catalog, trangway as $$
+returns jsonb language plpgsql security invoker set search_path = pg_catalog, trangway as $$
 declare p trangway.worker_employment_periods%rowtype; total integer;
 begin
   -- Cùng khóa bảng với thao tác nhập công để kiểm tra ngưỡng ổn định.
@@ -58,6 +58,11 @@ begin
   select * into p from trangway.worker_employment_periods where id = p_id;
   return jsonb_build_object('endDate', p.end_date, 'kpiExcluded', p.kpi_excluded);
 end $$;
+-- Dùng quyền của API hiện có. API ứng dụng kiểm tra vai trò ban giám đốc.
+-- RLS của bảng phải cho phép các cập nhật tương ứng trong mô hình anon hiện tại.
+grant update (end_date, lock_end, employment_type, kpi_excluded) on trangway.worker_employment_periods to anon, authenticated, service_role;
+drop policy if exists employment_period_manage on trangway.worker_employment_periods;
+create policy employment_period_manage on trangway.worker_employment_periods for update to anon, authenticated using (true) with check (true);
 revoke all on function trangway.manage_timesheet_period(bigint,text,date,date,text) from public;
 grant execute on function trangway.manage_timesheet_period(bigint,text,date,date,text) to anon, authenticated, service_role;
 create or replace function trangway.open_worker_period(p_worker bigint, p_company bigint, p_recruiter bigint, p_type text)

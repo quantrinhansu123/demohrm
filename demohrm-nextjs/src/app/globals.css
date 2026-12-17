@@ -151,6 +151,55 @@
 }
 
 @layer components {
+  .kpi-checkbox {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 19px;
+    height: 19px;
+    border-radius: 5px;
+    cursor: pointer;
+    outline-offset: 3px;
+  }
+  .kpi-checkbox::before,
+  .kpi-checkbox::after {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+    transition: background-color .15s, border-color .15s, opacity .15s;
+  }
+  .kpi-checkbox::before {
+    inset: 0;
+    border: 1.5px solid #9db4d2;
+    border-radius: 5px;
+    background: white;
+  }
+  .kpi-checkbox:checked::before,
+  .kpi-checkbox:indeterminate::before {
+    background: #0052cc;
+    border-color: #0052cc;
+  }
+  .kpi-checkbox::after {
+    left: 6px;
+    top: 3px;
+    width: 6px;
+    height: 10px;
+    border: solid white;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    opacity: 0;
+  }
+  .kpi-checkbox:checked::after { opacity: 1; }
+  .kpi-checkbox:indeterminate::after {
+    left: 4px;
+    top: 8px;
+    width: 11px;
+    height: 0;
+    border-width: 0 0 2px 0;
+    transform: none;
+    opacity: 1;
+  }
+  .kpi-checkbox:disabled { cursor: not-allowed; opacity: .5; }
   .timesheet-page-scroll { scrollbar-width: none; }
   .timesheet-page-scroll::-webkit-scrollbar { display: none; }
   .timesheet-table-scroll {

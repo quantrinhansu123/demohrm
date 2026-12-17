@@ -1,6 +1,6 @@
 import type { ManualBoard } from "@/types/manual-timesheet";
 
-/** Mỗi ngày có giờ làm tính một công. Chính thức chưa nhập công tính một người. */
+/** Từ 5 ngày công mới tính KPI. Chính thức chưa nhập công tính một người. */
 export function calculateSalesKpi(board: ManualBoard) {
   const worked = new Map<number, number>();
   const entered = new Set<number>();
@@ -13,10 +13,10 @@ export function calculateSalesKpi(board: ManualBoard) {
     if (!period.recruiterId || period.kpiExcluded) continue;
     const sale = sales.get(period.recruiterId) ?? { workDays: 0, officialWorkers: new Set<number>(), officialEntered: new Map<number, number>() };
     const count = worked.get(period.id) ?? 0;
-    if ((period.employmentType === "seasonal" || period.employmentType === "probation")) sale.workDays += count;
+    if ((period.employmentType === "seasonal" || period.employmentType === "probation") && count >= 5) sale.workDays += count;
     if (period.employmentType === "official") {
       sale.officialWorkers.add(period.workerId);
-      if (entered.has(period.id)) sale.officialEntered.set(period.workerId, (sale.officialEntered.get(period.workerId) ?? 0) + count);
+      if (entered.has(period.id)) sale.officialEntered.set(period.workerId, (sale.officialEntered.get(period.workerId) ?? 0) + (count >= 5 ? count : 0));
     }
     sales.set(period.recruiterId, sale);
   }

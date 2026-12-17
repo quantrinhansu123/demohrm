@@ -1,7 +1,7 @@
 import "server-only";
 
 import { getSupabase } from "@/lib/server/db";
-import { employmentOverlapsPeriod } from "@/lib/timesheet-period";
+import { showEmploymentOnTimesheet } from "@/lib/timesheet-period";
 import type { ManualBoard, ManualEntry, ManualWorker } from "@/types/manual-timesheet";
 
 const PAGE = 500;
@@ -88,7 +88,7 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
   for (let i = 0; i < tasks.length; i += 4) await Promise.all(tasks.slice(i, i + 4).map((task) => task()));
   const worked = new Set(rows.filter((r) => !r.absent && Number(r.hours) > 0).map((r) => Number(r.period_id)));
   const workers: ManualWorker[] = periods.filter((p) => people.has(Number(p.worker_id)) && !people.get(Number(p.worker_id))?.staff_profile_id &&
-    (employmentOverlapsPeriod(p.start_date, p.end_date, days[0], days[days.length - 1]) || worked.has(Number(p.id)))).map((p) => ({
+    showEmploymentOnTimesheet(p.start_date, p.end_date, days[0], days[days.length - 1], worked.has(Number(p.id)))).map((p) => ({
     id: Number(p.id), workerId: Number(p.worker_id), name: people.get(Number(p.worker_id))?.full_name ?? "Chưa cập nhật",
     company: companies.get(Number(p.company_id)) || "Chưa có công ty", recruiter: names.get(Number(p.recruiter_id)) ?? "",
     recruiterId: p.recruiter_id == null ? null : Number(p.recruiter_id), employmentType: p.employment_type ?? "",

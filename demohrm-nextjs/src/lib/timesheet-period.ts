@@ -2,6 +2,12 @@ export function employmentOverlapsPeriod(start: string, end: string | null, from
   return start <= to && (end === null || end >= from);
 }
 
+/** Đợt đã nghỉ trong kỳ chỉ giữ trên bảng khi kỳ đó có ngày công. */
+export function showEmploymentOnTimesheet(start: string, end: string | null, from: string, to: string, worked: boolean): boolean {
+  if (worked) return true;
+  return employmentOverlapsPeriod(start, end, from, to) && (end === null || end > to);
+}
+
 /** Kỳ lương bắt đầu ngày 26 tháng trước, kết thúc ngày 25 tháng chọn. */
 export function timesheetPeriod(month: string): string[] | null {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return null;

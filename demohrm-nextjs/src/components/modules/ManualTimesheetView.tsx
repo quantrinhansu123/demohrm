@@ -1,7 +1,7 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Download, Pencil, Search } from "lucide-react";
+import { Download, MoreVertical, Pencil, Search, Trash2 } from "lucide-react";
 import { apiDownload, apiGet, apiPost } from "@/lib/api";
 import { useApp } from "@/lib/store";
 import { useSession } from "@/lib/session";
@@ -50,6 +50,9 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
   const searchableNames = useMemo(() => new Map(workers.map((worker) => [worker.id, normalizeWorkerName(worker.name)])), [workers]);
   const [error, setError] = useState("");
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [deletingMonth, setDeletingMonth] = useState<Worker | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [drafts, setDrafts] = useState<Map<string, Draft>>(new Map());
   const [saving, setSaving] = useState(false);
   const pendingActions = useRef(new Set<number>());
@@ -182,6 +185,25 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
     } catch (e) {
       setEditError(e instanceof Error ? e.message : "Lưu công thất bại.");
     } finally { setSaving(false); }
+  }
+
+  async function removeMonthlySheet() {
+    if (!deletingMonth || deleteBusy) return;
+    setDeleteBusy(true);
+    setDeleteError("");
+    try {
+      const dates = days.filter((date) => entries.has(key(deletingMonth.id, date)));
+      if (dates.length) await apiPost("/manual-timesheets", { entries: dates.map((date) => ({ period_id: deletingMonth.id, work_date: date, clear: true })) });
+      setEntries((old) => {
+        const next = new Map(old);
+        for (const date of dates) next.delete(key(deletingMonth.id, date));
+        return next;
+      });
+      cache.current.clear();
+      window.dispatchEvent(new Event("worker-timesheets-changed"));
+      setDeletingMonth(null);
+    } catch (e) { setDeleteError(e instanceof Error ? e.message : "Không xóa được bảng công tháng."); }
+    finally { setDeleteBusy(false); }
   }
 
   async function periodAction(worker: Worker, action: string, employmentType?: string) {
@@ -319,9 +341,15 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
               })}
               <td className="sticky right-0 border bg-white px-2"><Button size="icon-xs" variant="outline" className="cursor-pointer text-[#0052cc] hover:bg-blue-50 disabled:cursor-not-allowed" disabled={!canEditPeriod(worker)}
                 aria-label={`Sửa công ${worker.name}`} title="Sửa công" onClick={() => openEditor({ workerId: worker.id })}><Pencil size={15} aria-hidden="true" /></Button>
-                {canManage && <div className="flex flex-col gap-1 py-1 text-xs">
-                  {!worker.endDate && <button className="cursor-pointer text-rose-600" onClick={() => void periodAction(worker, "resign")}>Đã nghỉ</button>}
-                </div>}
+                {canManage && <details className="relative ml-1 inline-block text-left">
+                  <summary aria-label={`Thao tác ${worker.name}`} className="inline-flex cursor-pointer list-none rounded-lg border p-1 text-slate-600 hover:bg-blue-50"><MoreVertical size={16} /></summary>
+                  <div className="absolute right-0 z-30 mt-1 w-44 rounded-lg border bg-white p-1 shadow-lg">
+                    {!worker.endDate && <button className="block w-full cursor-pointer rounded px-2 py-2 text-left text-xs hover:bg-slate-50" onClick={() => void periodAction(worker, "resign")}>Đã nghỉ</button>}
+                    <button className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-2 text-left text-xs text-rose-600 hover:bg-rose-50" onClick={(e) => {
+                      e.currentTarget.closest("details")?.removeAttribute("open"); setDeleteError(""); setDeletingMonth(worker);
+                    }}><Trash2 size={14} /> Xóa bảng công tháng</button>
+                  </div>
+                </details>}
               </td>
             </tr>;
             })}</tbody>
@@ -329,6 +357,12 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
         </div>
       </details>)}
     </div>
+    <Modal open={!!deletingMonth} onClose={() => !deleteBusy && setDeletingMonth(null)} title="Xóa bảng công tháng"
+      footer={<><Button variant="outline" disabled={deleteBusy} onClick={() => setDeletingMonth(null)}>Hủy</Button>
+        <Button variant="destructive" disabled={deleteBusy} onClick={() => void removeMonthlySheet()}>{deleteBusy ? "Đang xóa..." : "Xác nhận xóa"}</Button></>}>
+      <p>Xóa các ngày công kỳ {month.split("-").reverse().join("/")} của <strong>{deletingMonth?.name}</strong>? Hồ sơ NLĐ và công các kỳ khác được giữ. Có thể nhập lại công cho NLĐ đang làm.</p>
+      {deleteError && <p role="alert" className="text-rose-600">{deleteError}</p>}
+    </Modal>
     <Modal open={!!editor} onClose={() => !saving && setEditor(null)}
       className="max-w-[380px]" contentClassName="timesheet-scroll px-3 py-2 sm:px-4"
       title={editor && "date" in editor ? `Nhập công ngày ${dateLabel(editor.date)} · ${editor.company}` : `Nhập công · ${workers.find((w) => w.id === (editor && "workerId" in editor ? editor.workerId : 0))?.name ?? ""}`}

@@ -1352,6 +1352,10 @@ function EditWorkerModal({
       || item.name.trim().toLowerCase() === form.company.trim().toLowerCase(),
     );
     const companyChanged = form.company.trim().toLowerCase() !== worker.company.trim().toLowerCase();
+    if (companyChanged && form.company.trim() && !companyRecord) {
+      setError("Công ty chưa được nhận diện. Hãy chọn đúng công ty trong danh sách gợi ý trước khi lưu.");
+      return;
+    }
     const enteringWork = worker.status === "Chờ đi làm" && form.status === "Đang làm";
     if (form.status === "Đang làm" && worker.status === "Đang tư vấn") {
       setError("Hồ sơ phải qua Chờ đi làm trước khi chuyển sang Đang làm.");
@@ -1387,7 +1391,7 @@ function EditWorkerModal({
         ...(needsNoShowReason ? { note: `[Không đi làm] ${form.noShowReason.trim()}` } : {}),
         recruiter_id: saleId,
         ...(managerId ? { manager_id: managerId } : {}),
-        ...(companyChanged && companyRecord ? { current_company_id: companyRecord.id } : {}),
+        ...(companyChanged ? { current_company_id: companyRecord?.id ?? null } : {}),
         consult_date: consultDate,
         start_work_date: startWorkDate,
         resign_date: resignDate,

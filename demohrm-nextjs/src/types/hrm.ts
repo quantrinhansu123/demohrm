@@ -9,6 +9,7 @@ export type ModuleId =
   | "dashboard"
   | "orders"
   | "workers"
+  | "house-grades"
   | "personnel"
   | "companies"
   | "vendors"
@@ -56,6 +57,8 @@ export interface Worker {
   hometown: string;
   citizenId: string;
   company: string;
+  houseGrade?: string;
+  houseGradeId?: number | null;
   position: string;
   type: WorkerType;
   recruiter: string;

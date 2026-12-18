@@ -9,7 +9,7 @@ import { applyWorkerPhonePrivacy, canViewWorkerPhone } from "@/lib/server/worker
 const WORKER_PATCH = [
   "full_name", "phone", "date_of_birth", "gender", "hometown", "permanent_address",
   "national_id", "employment_type", "status", "current_company_id", "current_position", "recruiter_id", "manager_id", "note",
-  "consult_date", "start_work_date", "resign_date",
+  "consult_date", "start_work_date", "resign_date", "house_grade_id",
 ] as const;
 
 /** HCNS chốt/tái tuyển/sửa trạng thái: vận hành hồ sơ, không full edit. */

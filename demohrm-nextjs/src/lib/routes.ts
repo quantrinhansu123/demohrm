@@ -5,6 +5,7 @@ export const MODULE_SLUG: Record<ModuleId, string> = {
   dashboard: "tong-quan",
   orders: "don-hang-cung-ung",
   workers: "nguoi-lao-dong",
+  "house-grades": "cap-nha",
   personnel: "nhan-su",
   companies: "cong-ty",
   vendors: "vendor",

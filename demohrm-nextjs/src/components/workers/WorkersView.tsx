@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { useSession } from "@/lib/session";
-import { ApiError } from "@/lib/api";
+import { ApiError, apiGet } from "@/lib/api";
 import {
   VI_STATUS,
   VI_TYPE,
@@ -36,6 +36,8 @@ import { StatusPill } from "@/components/ui/badge";
 import { DataTable, EmptyRow } from "@/components/ui/data-table";
 import { Button } from "@/components/ui/button";
 import { Field, Modal, inputClass } from "@/components/ui/modal";
+
+type HouseGradeOption = { id: number; code: string };
 import { QueryState } from "@/components/ui/query-state";
 import { CreateWorkerSchema, formatZodErrors } from "@/lib/validation";
 import type { Worker } from "@/types/hrm";
@@ -490,7 +492,7 @@ export function WorkersView({ onViewDetail }: { onViewDetail: (w: Worker) => voi
           </section>
         )}
         <QueryState loading={loading} error={error}>
-          <DataTable headers={[...(access.canExportWorkerCccd ? ["Chọn"] : []), "Ảnh & Họ và tên", "Số ĐT", "Nơi ở", "CCCD / Định danh", "Công ty & Vị trí", "Loại hình", "NV tư vấn", "Phụ trách", "Ngày nhập", "Ngày tư vấn", "Ngày vào làm", "Ngày nghỉ", "Trạng thái", "Thao tác"]}>
+          <DataTable headers={[...(access.canExportWorkerCccd ? ["Chọn"] : []), "Ảnh & Họ và tên", "Số ĐT", "Nơi ở", "CCCD / Định danh", "Công ty & Vị trí", "Cấp nhà", "Loại hình", "NV tư vấn", "Phụ trách", "Ngày nhập", "Ngày tư vấn", "Ngày vào làm", "Ngày nghỉ", "Trạng thái", "Thao tác"]}>
             {rows.map((w) => (
               <tr key={w.id}>
                 {access.canExportWorkerCccd && <td><input type="checkbox" aria-label={`Chọn hồ sơ ${w.name}`} checked={selectedWorkerIds.includes(w.id)}
@@ -505,6 +507,7 @@ export function WorkersView({ onViewDetail }: { onViewDetail: (w: Worker) => voi
                 <td>{w.hometown || "—"}</td>
                 <td><code>{maskCitizenId(w.citizenId, access.canViewCccd)}</code></td>
                 <td><strong>{w.company}</strong> <span className="text-[11.5px] text-slate-400">({w.position})</span></td>
+                <td>{w.houseGrade || "—"}</td>
                 <td className="w-[1%] whitespace-nowrap"><StatusPill tone={w.type === "Thời vụ" ? "warning" : "info"}>{w.type}</StatusPill></td>
                 <td>{w.recruiter || "—"}</td>
                 <td>{w.manager || "—"}</td>
@@ -651,7 +654,8 @@ function CreateWorkerModal({
 }) {
   const { companies, staff, periodCode, reloadCatalog } = useApp();
   const { access } = useSession();
-  const [form, setForm] = useState({ name: "", phone: "", citizenId: "", birthYear: "", hometown: "", company: "", type: "Thời vụ", source: "", sale: "", manager: "", consultDate: todayIso(), startWorkDate: "" });
+  const [houseGrades, setHouseGrades] = useState<HouseGradeOption[]>([]);
+  const [form, setForm] = useState({ name: "", phone: "", citizenId: "", birthYear: "", hometown: "", company: "", type: "Thời vụ", houseGradeId: "", source: "", sale: "", manager: "", consultDate: todayIso(), startWorkDate: "" });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [portraits, setPortraits] = useState<string[]>([]);
   const [portraitFiles, setPortraitFiles] = useState<File[]>([]);
@@ -683,7 +687,7 @@ function CreateWorkerModal({
       setPortraits([]);
       setPortraitFiles([]);
       setUploadedPortraitCount(0);
-      setForm({ name: "", phone: "", citizenId: "", birthYear: "", hometown: "", company: "", type: "Thời vụ", source: "", sale: "", manager: "", consultDate: todayIso(), startWorkDate: "" });
+      setForm({ name: "", phone: "", citizenId: "", birthYear: "", hometown: "", company: "", type: "Thời vụ", houseGradeId: "", source: "", sale: "", manager: "", consultDate: todayIso(), startWorkDate: "" });
     }
   }
   useEffect(() => {
@@ -702,6 +706,12 @@ function CreateWorkerModal({
       alive = false;
     };
   }, [open, periodCode]);
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    apiGet<HouseGradeOption[]>("/house-grades").then((rows) => { if (alive) setHouseGrades(rows); }).catch(() => { if (alive) setHouseGrades([]); });
+    return () => { alive = false; };
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     let alive = true;
@@ -807,6 +817,7 @@ function CreateWorkerModal({
         recruiter_id: recruiterId,
         manager_id: managerId,
         current_company_id: companyId,
+        house_grade_id: form.houseGradeId ? Number(form.houseGradeId) : null,
         status: "candidate",
         consult_date: dates.consultDate,
         start_work_date: dates.startWorkDate,
@@ -1099,6 +1110,11 @@ function CreateWorkerModal({
         <Field label="Loại hình">
           <SuggestInput value={form.type} onChange={(type) => set("type", type)} suggestions={typeNames} createLabel="Thêm mới" placeholder="Chọn hoặc gõ loại hình mới" />
         </Field>
+        <Field label="Cấp nhà">
+          <select className={inputClass} value={form.houseGradeId} onChange={(e) => set("houseGradeId", e.target.value)}>
+            <option value="">Chưa chọn</option>{houseGrades.map((grade) => <option key={grade.id} value={grade.id}>{grade.code}</option>)}
+          </select>
+        </Field>
         <Field label="Nguồn">
           <SuggestInput value={form.source} onChange={(source) => set("source", source)} suggestions={sources} createLabel="Thêm mới" placeholder="Chọn hoặc gõ nguồn mới" />
         </Field>
@@ -1232,6 +1248,7 @@ function EditWorkerModal({
   const { companies, staff, reloadCatalog } = useApp();
   const { access } = useSession();
   const [knownWorkers, setKnownWorkers] = useState<Worker[]>([]);
+  const [houseGrades, setHouseGrades] = useState<HouseGradeOption[]>([]);
   const [portraitFiles, setPortraitFiles] = useState<File[]>([]);
   const canEditPhone = !worker.phoneHidden;
   const initialStatus = HCNS_STATUSES.includes(worker.status as (typeof HCNS_STATUSES)[number])
@@ -1247,6 +1264,7 @@ function EditWorkerModal({
     status: statusOnly ? initialStatus : worker.status,
     sale: worker.recruiter,
     manager: worker.manager === "—" ? "" : worker.manager,
+    houseGradeId: worker.houseGradeId ? String(worker.houseGradeId) : "",
     consultDate: worker.consultDate ?? "",
     startWorkDate: worker.startWorkDate ?? "",
     resignDate: worker.resignDate ?? "",
@@ -1271,6 +1289,12 @@ function EditWorkerModal({
     return () => {
       alive = false;
     };
+  }, [statusOnly]);
+  useEffect(() => {
+    if (statusOnly) return;
+    let alive = true;
+    apiGet<HouseGradeOption[]>("/house-grades").then((rows) => { if (alive) setHouseGrades(rows); }).catch(() => { if (alive) setHouseGrades([]); });
+    return () => { alive = false; };
   }, [statusOnly]);
 
   const save = async () => {
@@ -1386,6 +1410,7 @@ function EditWorkerModal({
         ...(canEditPhone ? { phone: form.phone.trim() } : {}),
         hometown: form.hometown.trim() || null,
         current_position: form.position.trim(),
+        house_grade_id: form.houseGradeId ? Number(form.houseGradeId) : null,
         employment_type: VI_TYPE[form.type] ?? form.type.trim(),
         status: VI_STATUS[form.status] ?? form.status.trim(),
         ...(needsNoShowReason ? { note: `[Không đi làm] ${form.noShowReason.trim()}` } : {}),
@@ -1495,6 +1520,7 @@ function EditWorkerModal({
           <Field label="Quê quán"><input className={inputClass} value={form.hometown} onChange={(e) => set("hometown", e.target.value)} /></Field>
           <Field label="Vị trí"><SuggestInput value={form.position} onChange={(position) => set("position", position)} suggestions={positions} createLabel="Thêm mới" placeholder="Chọn hoặc gõ vị trí mới" /></Field>
           <Field label="Loại hình"><SuggestInput value={form.type} onChange={(type) => set("type", type)} suggestions={typeNames} createLabel="Thêm mới" placeholder="Chọn hoặc gõ loại hình mới" /></Field>
+          <Field label="Cấp nhà"><select className={inputClass} value={form.houseGradeId} onChange={(e) => set("houseGradeId", e.target.value)}><option value="">Chưa chọn</option>{houseGrades.map((grade) => <option key={grade.id} value={grade.id}>{grade.code}</option>)}</select></Field>
           <Field label="Trạng thái"><SuggestInput value={form.status} onChange={(status) => set("status", status)} suggestions={statusNames} createLabel="Thêm mới" placeholder="Chọn hoặc gõ trạng thái mới" /></Field>
           <Field label={enteringWork ? "Công ty hiện tại *" : "Công ty hiện tại"}><SuggestInput value={form.company} onChange={(company) => set("company", company)} suggestions={uniq(companies.flatMap((item) => [item.short_name, item.name]))} createLabel="Chọn tên" placeholder="Chọn công ty" /></Field>
           <Field label="Sale"><SuggestInput value={form.sale} onChange={(sale) => set("sale", sale)} suggestions={staffNames} createLabel="Thêm mới" placeholder="Chọn hoặc gõ sale mới" /></Field>

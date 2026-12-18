@@ -15,7 +15,7 @@ import {
 const WORKER_INSERT = [
   "code", "full_name", "phone", "date_of_birth", "gender", "hometown", "permanent_address",
   "national_id", "old_id_number", "employment_type", "status", "current_company_id",
-  "current_position", "recruiter_id", "manager_id", "source_vendor_id", "note",
+  "current_position", "recruiter_id", "manager_id", "source_vendor_id", "house_grade_id", "note",
   "consult_date", "start_work_date", "resign_date",
 ] as const;
 
@@ -137,6 +137,14 @@ export async function GET(req: Request): Promise<Response> {
           resign_date: d?.resign_date ?? null,
         };
       });
+      const { data: workerGrades, error: workerGradesError } = await getSupabase().from("workers").select("id,house_grade_id").in("id", ids);
+      if (workerGradesError) throw workerGradesError;
+      const gradeIds = [...new Set((workerGrades ?? []).map((r) => Number(r.house_grade_id)).filter((id) => id > 0))];
+      const gradeResult = gradeIds.length ? await getSupabase().from("house_grades").select("id,code").in("id", gradeIds) : { data: [], error: null };
+      if (gradeResult.error) throw gradeResult.error;
+      const gradeCodes = new Map((gradeResult.data ?? []).map((r) => [Number(r.id), String(r.code)]));
+      const gradesByWorker = new Map((workerGrades ?? []).map((r) => [Number(r.id), r.house_grade_id == null ? null : Number(r.house_grade_id)]));
+      rows = rows.map((r) => { const gradeId = gradesByWorker.get(Number(r.id)) ?? null; return { ...r, house_grade_id: gradeId, house_grade_code: gradeId ? gradeCodes.get(gradeId) ?? null : null }; });
     }
     if (canViewCccd && rows.length > 0) {
       const cccdIds = rows.map((r) => r["id"] as number);

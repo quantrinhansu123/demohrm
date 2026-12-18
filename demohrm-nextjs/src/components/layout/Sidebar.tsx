@@ -26,6 +26,7 @@ const mainNav: { id: ModuleId; label: string; icon: typeof DashboardIcon }[] = [
   { id: "dashboard", label: "Tổng quan (Dashboard)", icon: DashboardIcon },
   { id: "orders", label: "Đơn hàng cung ứng", icon: OrdersIcon },
   { id: "workers", label: "Người lao động (Hồ sơ)", icon: WorkersIcon },
+  { id: "house-grades", label: "Cấp nhà", icon: CompaniesIcon },
   { id: "personnel", label: "Nhân sự", icon: PersonnelIcon },
   { id: "companies", label: "Công ty", icon: CompaniesIcon },
   { id: "attendance", label: "Chấm công (GPS)", icon: AttendanceIcon },

@@ -20,6 +20,7 @@ export type ManualWorker = {
   lockStart: boolean;
   lockEnd: boolean;
   kpiExcluded?: boolean;
+  houseGrade?: string;
 };
 
 export type ManualBoard = { workers: ManualWorker[]; rows: ManualEntry[] };

@@ -53,15 +53,16 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
     if (error) throw error;
     periods.push(...(data ?? []) as Period[]);
   }
-  const people = new Map<number, { full_name: string; status: string; staff_profile_id: number | null }>();
+  const people = new Map<number, { full_name: string; status: string; staff_profile_id: number | null; house_grade_id: number | null }>();
+  const houseGrades = new Map<number, string>();
   const names = new Map<number, string>();
   const rows: ManualEntry[] = [];
   const chunks = (ids: number[]) => Array.from({ length: Math.ceil(ids.length / BATCH) }, (_, i) => ids.slice(i * BATCH, (i + 1) * BATCH));
   const tasks: Array<() => Promise<void>> = [
     ...chunks([...new Set(periods.map((p) => Number(p.worker_id)))]).map((ids) => async () => {
-      const { data, error } = await db.from("workers").select("id,full_name,status,staff_profile_id").in("id", ids);
+      const { data, error } = await db.from("workers").select("id,full_name,status,staff_profile_id,house_grade_id").in("id", ids);
       if (error) throw error;
-      for (const w of data ?? []) people.set(Number(w.id), { full_name: String(w.full_name), status: String(w.status), staff_profile_id: w.staff_profile_id });
+      for (const w of data ?? []) people.set(Number(w.id), { full_name: String(w.full_name), status: String(w.status), staff_profile_id: w.staff_profile_id, house_grade_id: w.house_grade_id == null ? null : Number(w.house_grade_id) });
     }),
     ...chunks([...new Set(periods.map((p) => Number(p.recruiter_id)).filter((id) => id > 0))]).map((ids) => async () => {
       const { data, error } = await db.from("staff").select("id,full_name").in("id", ids);
@@ -86,6 +87,12 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
     }),
   ];
   for (let i = 0; i < tasks.length; i += 4) await Promise.all(tasks.slice(i, i + 4).map((task) => task()));
+  const gradeIds = [...new Set([...people.values()].map((p) => p.house_grade_id).filter((id): id is number => id != null))];
+  for (let i = 0; i < gradeIds.length; i += BATCH) {
+    const { data, error } = await db.from("house_grades").select("id,code").in("id", gradeIds.slice(i, i + BATCH));
+    if (error) throw error;
+    for (const grade of data ?? []) houseGrades.set(Number(grade.id), String(grade.code));
+  }
   const worked = new Set(rows.filter((r) => !r.absent && Number(r.hours) > 0).map((r) => Number(r.period_id)));
   const workers: ManualWorker[] = periods.filter((p) => people.has(Number(p.worker_id)) && !people.get(Number(p.worker_id))?.staff_profile_id &&
     showEmploymentOnTimesheet(p.start_date, p.end_date, days[0], days[days.length - 1], worked.has(Number(p.id)))).map((p) => ({
@@ -93,6 +100,7 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
     company: companies.get(Number(p.company_id)) || "Chưa có công ty", recruiter: names.get(Number(p.recruiter_id)) ?? "",
     recruiterId: p.recruiter_id == null ? null : Number(p.recruiter_id), employmentType: p.employment_type ?? "",
     status: p.end_date ? "resigned" : people.get(Number(p.worker_id))?.status ?? "working",
+    houseGrade: people.get(Number(p.worker_id))?.house_grade_id ? houseGrades.get(people.get(Number(p.worker_id))!.house_grade_id!) ?? "" : "",
     startDate: p.start_date, endDate: p.end_date, lockStart: p.lock_start, lockEnd: p.lock_end, kpiExcluded: p.kpi_excluded,
   }));
   return { workers, rows };

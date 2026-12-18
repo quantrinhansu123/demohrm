@@ -148,6 +148,8 @@ export interface LiveWorkerRow {
   national_id_masked: string | null;
   national_id_full?: string | null;
   company: string | null;
+  house_grade_id?: number | null;
+  house_grade_code?: string | null;
   current_position: string | null;
   employment_type: string;
   status: string;
@@ -195,6 +197,8 @@ export function toWorker(row: LiveWorkerRow): Worker {
     hometown: row.hometown ?? "",
     citizenId: row.national_id_full ?? row.national_id_masked ?? "",
     company: row.company ?? "—",
+    houseGrade: row.house_grade_code ?? "",
+    houseGradeId: row.house_grade_id ?? null,
     position: row.current_position ?? "—",
     type: EN_TYPE[row.employment_type] ?? (row.employment_type as Worker["type"]),
     recruiter: row.recruited_by ?? row.recruiter_name ?? "",
@@ -339,6 +343,7 @@ export interface WorkerCreateBody {
   recruiter_id: number;
   manager_id?: number | null;
   current_company_id?: number | null;
+  house_grade_id?: number | null;
   status: string;
   note?: string | null;
   consult_date?: string | null;
@@ -445,6 +450,7 @@ export async function updateLiveWorker(id: number, body: {
   recruiter_id?: number;
   manager_id?: number | null;
   current_company_id?: number | null;
+  house_grade_id?: number | null;
   consult_date?: string | null;
   start_work_date?: string | null;
   resign_date?: string | null;

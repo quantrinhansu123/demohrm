@@ -11,4 +11,18 @@ create policy house_grades_write on trangway.house_grades for all to anon, authe
 grant select, insert, update, delete on trangway.house_grades to anon, authenticated, service_role;
 grant usage, select on sequence trangway.house_grades_id_seq to anon, authenticated, service_role;
 alter table trangway.workers add column if not exists house_grade_id bigint references trangway.house_grades(id) on delete set null;
+insert into trangway.house_grades (code) values
+  ('HRP'),
+  ('GREEN'),
+  ('TRANGWAY'),
+  ('LAN PHI'),
+  ('ONE TOP'),
+  ('MINH ĐĂNG (ANH ĐẠI)'),
+  ('Âu cơ'),
+  ('HQ'),
+  ('Hoàng Long'),
+  ('hoàng phúc'),
+  ('Vietstar'),
+  ('T&T')
+on conflict (code) do nothing;
 commit;

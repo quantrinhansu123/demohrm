@@ -172,6 +172,9 @@ export async function PATCH(
       if (changesRecruiter || changesManager) {
         return json({ error: "forbidden", message: "Bạn không được đổi người phụ trách." }, 403);
       }
+      if (raw["status"] !== undefined && Number(owner.recruiter_id) !== Number(auth.staffId)) {
+        return json({ error: "forbidden", message: "Chỉ nhân viên tư vấn của hồ sơ được đổi trạng thái." }, 403);
+      }
     }
 
     const nextStatus = typeof body["status"] === "string" ? body["status"] : null;
@@ -185,9 +188,6 @@ export async function PATCH(
       if (!current) return json({ error: "not_found", message: "Không tìm thấy hồ sơ." }, 404);
 
       const currentStatus = String(current.status ?? "");
-      if (nextStatus !== currentStatus && Number(owner.recruiter_id) !== Number(auth.staffId)) {
-        return json({ error: "forbidden", message: "Chỉ nhân viên tư vấn của hồ sơ được đổi trạng thái." }, 403);
-      }
       if (currentStatus === "candidate" && nextStatus === "working") {
         return json({
           error: "invalid_transition",

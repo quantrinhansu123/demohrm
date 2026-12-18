@@ -518,8 +518,8 @@ export function WorkersView({ onViewDetail }: { onViewDetail: (w: Worker) => voi
                     worker={w}
                     canDelete={canDelete}
                     canEdit={canEdit}
-                    canCloseWorker={canCloseWorker && w.recruiterId === sessionStaff?.id}
-                    canEditStatus={canEditStatus && w.recruiterId === sessionStaff?.id}
+                    canCloseWorker={canCloseWorker}
+                    canEditStatus={canEditStatus}
                     onView={onViewDetail}
                     onCloseDeal={setClosing}
                     onEdit={setEditing}

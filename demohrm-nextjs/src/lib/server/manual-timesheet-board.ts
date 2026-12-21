@@ -8,6 +8,80 @@ const PAGE = 500;
 const BATCH = 150;
 type Period = { id: number; worker_id: number; company_id: number | null; recruiter_id: number | null;
   employment_type: string | null; start_date: string; end_date: string | null; lock_start: boolean; lock_end: boolean; kpi_excluded: boolean };
+type WorkerDateRecord = { id: number; current_company_id: number | null; recruiter_id: number | null; employment_type: string | null; start_work_date: string };
+
+/** Keep timesheet periods open when a worker has a start date but no resignation date. */
+export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: string): Promise<number> {
+  const db = getSupabase();
+  const companyRows = new Map<number, string>();
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await db.from("companies").select("id,short_name").order("id").range(offset, offset + PAGE - 1);
+    if (error) throw error;
+    for (const row of data ?? []) companyRows.set(Number(row.id), String(row.short_name ?? ""));
+    if ((data?.length ?? 0) < PAGE) break;
+  }
+  const companyIds = company ? [...companyRows].filter(([, name]) => name === company).map(([id]) => id) : [];
+  if (company && !companyIds.length) return 0;
+
+  const workers: WorkerDateRecord[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    let query = db.from("workers").select("id,current_company_id,recruiter_id,employment_type,start_work_date")
+      .is("staff_profile_id", null).not("current_company_id", "is", null).not("start_work_date", "is", null)
+      .is("resign_date", null).lte("start_work_date", days[days.length - 1]).order("id").range(offset, offset + PAGE - 1);
+    if (company) query = query.in("current_company_id", companyIds);
+    const { data, error } = await query;
+    if (error) throw error;
+    workers.push(...(data ?? []) as WorkerDateRecord[]);
+    if ((data?.length ?? 0) < PAGE) break;
+  }
+  if (!workers.length) return 0;
+
+  const periods: Period[] = [];
+  const ids = workers.map((worker) => Number(worker.id));
+  for (let i = 0; i < ids.length; i += BATCH) {
+    const { data, error } = await db.from("worker_employment_periods")
+      .select("id,worker_id,company_id,recruiter_id,employment_type,start_date,end_date,lock_start,lock_end,kpi_excluded")
+      .in("worker_id", ids.slice(i, i + BATCH)).order("start_date", { ascending: false });
+    if (error) throw error;
+    periods.push(...(data ?? []) as Period[]);
+  }
+  const byWorker = new Map<number, Period[]>();
+  for (const period of periods) byWorker.set(Number(period.worker_id), [...(byWorker.get(Number(period.worker_id)) ?? []), period]);
+
+  let changed = 0;
+  for (const worker of workers) {
+    const companyId = Number(worker.current_company_id);
+    const sameCompany = (byWorker.get(Number(worker.id)) ?? []).filter((period) => Number(period.company_id) === companyId);
+    const open = sameCompany.find((period) => period.end_date == null);
+    if (open) {
+      if (open.start_date > worker.start_work_date) {
+        const { error } = await db.from("worker_employment_periods").update({
+          start_date: open.start_date > worker.start_work_date ? worker.start_work_date : open.start_date,
+        }).eq("id", open.id);
+        if (error) throw error;
+        changed += 1;
+      }
+      continue;
+    }
+    const last = sameCompany[0];
+    if (last) {
+      const { error } = await db.from("worker_employment_periods").update({
+        start_date: last.start_date > worker.start_work_date ? worker.start_work_date : last.start_date,
+        end_date: null,
+      }).eq("id", last.id);
+      if (error) throw error;
+      changed += 1;
+      continue;
+    }
+    const { error } = await db.from("worker_employment_periods").insert({
+      worker_id: worker.id, company_id: companyId, recruiter_id: worker.recruiter_id,
+      employment_type: worker.employment_type, start_date: worker.start_work_date, lock_start: false, lock_end: false,
+    });
+    if (error && error.code !== "23505") throw error;
+    if (!error) changed += 1;
+  }
+  return changed;
+}
 
 export async function loadManualTimesheetBoard(days: string[], company: string): Promise<ManualBoard> {
   const db = getSupabase();

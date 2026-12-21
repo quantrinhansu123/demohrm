@@ -2,6 +2,8 @@
 
 Sao lưu dữ liệu trước khi chạy `worker-employment-periods.sql` trong Supabase SQL Editor. Nếu chưa có bảng nhập công, chạy `manual-worker-timesheets.sql` trước. Triển khai ứng dụng sau khi migration hoàn tất.
 
+Nếu trang nhập công báo không có quyền ghi (RLS/GRANT), chạy `worker-timesheet-permissions.sql` trong SQL Editor của đúng Supabase project. File này cấp lại quyền schema và CRUD, đồng thời tạo lại các policy cần thiết; có thể chạy lặp lại an toàn. Xác nhận các cột kết quả cuối đều là `true`.
+
 Migration sao chép công cũ sang đợt tương ứng và giữ bảng cũ để đối chiếu. Dữ liệu các đợt đã bị ghi đè trước đây cần đối chiếu và bổ sung thủ công. Ngày vào làm được nhập công. Ngày nghỉ việc được khóa cho các lần chuyển trạng thái mới theo ngày tại Việt Nam. Ngày suy đoán từ dữ liệu cũ không bị khóa.
 
 Nếu ngày vào và ngày nghỉ cũ bị đảo, migration dùng ngày sớm nhất và muộn nhất để tạo khoảng chuyển đổi, giữ nguyên hồ sơ gốc. Cần đối chiếu các hồ sơ này để xác định ngày làm việc thực tế.

@@ -6,7 +6,7 @@ export function json(data: unknown, status = 200): Response {
 }
 
 export function apiError(e: unknown): Response {
-  const err = e as { code?: string; message?: string };
+  const err = e as { code?: string; message?: string; table?: string };
   if (err instanceof AuthError) return Response.json({ error: "unauthorized", message: err.message }, { status: 401 });
   if (err instanceof ForbiddenError) return Response.json({ error: "forbidden", message: err.message }, { status: 403 });
   if (err.code === "23505") return Response.json({ error: "duplicate", message: "Dữ liệu bị trùng." }, { status: 409 });
@@ -79,8 +79,9 @@ export function apiError(e: unknown): Response {
     );
   }
   if (err.code === "42501") {
+    console.error("database_permission_denied", { code: err.code, table: err.table, message: err.message });
     return Response.json(
-      { error: "permission", message: "Không có quyền ghi dữ liệu (RLS/GRANT). Hãy chạy lại migration trong thư mục supabase/." },
+      { error: "permission", message: `Máy chủ không có quyền truy cập dữ liệu${err.table ? ` (${err.table})` : ""}. Kiểm tra cấu hình Supabase của deployment và log database_permission_denied trên Vercel.` },
       { status: 500 },
     );
   }

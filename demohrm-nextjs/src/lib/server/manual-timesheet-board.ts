@@ -6,6 +6,9 @@ import type { ManualBoard, ManualEntry, ManualWorker } from "@/types/manual-time
 
 const PAGE = 500;
 const BATCH = 150;
+function boardError(error: { code?: string; message: string }, table: string): never {
+  throw Object.assign(new Error(error.message), { code: error.code, table });
+}
 type Period = { id: number; worker_id: number; company_id: number | null; recruiter_id: number | null;
   employment_type: string | null; start_date: string; end_date: string | null; lock_start: boolean; lock_end: boolean; kpi_excluded: boolean };
 type WorkerDateRecord = { id: number; current_company_id: number | null; recruiter_id: number | null; employment_type: string | null; start_work_date: string };
@@ -88,7 +91,7 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
   const companies = new Map<number, string>();
   for (let offset = 0; ; offset += PAGE) {
     const { data, error } = await db.from("companies").select("id,short_name").order("id").range(offset, offset + PAGE - 1);
-    if (error) throw error;
+    if (error) boardError(error, "companies");
     for (const row of data ?? []) companies.set(Number(row.id), String(row.short_name ?? ""));
     if ((data?.length ?? 0) < PAGE) break;
   }
@@ -103,7 +106,7 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
       .gt("id", cursor).order("id").limit(PAGE);
     if (company) query = query.in("company_id", companyIds);
     const { data, error } = await query;
-    if (error) throw error;
+    if (error) boardError(error, "worker_employment_periods");
     const page = (data ?? []) as Period[];
     periods.push(...page);
     if (page.length < PAGE) break;
@@ -113,7 +116,7 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
   for (let offset = 0; ; offset += PAGE) {
     const { data, error } = await db.from("worker_period_timesheets").select("period_id")
       .gte("work_date", days[0]).lte("work_date", days[days.length - 1]).order("period_id").order("work_date").range(offset, offset + PAGE - 1);
-    if (error) throw error;
+    if (error) boardError(error, "worker_period_timesheets");
     for (const row of data ?? []) savedIds.add(Number(row.period_id));
     if ((data?.length ?? 0) < PAGE) break;
   }
@@ -124,7 +127,7 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
       .select("id,worker_id,company_id,recruiter_id,employment_type,start_date,end_date,lock_start,lock_end,kpi_excluded").in("id", missing.slice(i, i + BATCH));
     if (company) query = query.in("company_id", companyIds);
     const { data, error } = await query;
-    if (error) throw error;
+    if (error) boardError(error, "worker_employment_periods");
     periods.push(...(data ?? []) as Period[]);
   }
   const people = new Map<number, { full_name: string; status: string; staff_profile_id: number | null; house_grade_id: number | null }>();
@@ -135,12 +138,12 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
   const tasks: Array<() => Promise<void>> = [
     ...chunks([...new Set(periods.map((p) => Number(p.worker_id)))]).map((ids) => async () => {
       const { data, error } = await db.from("workers").select("id,full_name,status,staff_profile_id,house_grade_id").in("id", ids);
-      if (error) throw error;
+      if (error) boardError(error, "workers");
       for (const w of data ?? []) people.set(Number(w.id), { full_name: String(w.full_name), status: String(w.status), staff_profile_id: w.staff_profile_id, house_grade_id: w.house_grade_id == null ? null : Number(w.house_grade_id) });
     }),
     ...chunks([...new Set(periods.map((p) => Number(p.recruiter_id)).filter((id) => id > 0))]).map((ids) => async () => {
       const { data, error } = await db.from("staff").select("id,full_name").in("id", ids);
-      if (error) throw error;
+      if (error) boardError(error, "staff");
       for (const s of data ?? []) names.set(Number(s.id), String(s.full_name ?? ""));
     }),
     ...chunks(periods.map((p) => Number(p.id))).map((ids) => async () => {
@@ -151,7 +154,7 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
           .order("period_id").order("work_date").limit(1000);
         if (last) query = query.or(`period_id.gt.${last.id},and(period_id.eq.${last.id},work_date.gt.${last.date})`);
         const { data, error } = await query;
-        if (error) throw error;
+        if (error) boardError(error, "worker_period_timesheets");
         const page = data ?? [];
         rows.push(...page as ManualEntry[]);
         if (page.length < 1000) break;
@@ -164,7 +167,7 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
   const gradeIds = [...new Set([...people.values()].map((p) => p.house_grade_id).filter((id): id is number => id != null))];
   for (let i = 0; i < gradeIds.length; i += BATCH) {
     const { data, error } = await db.from("house_grades").select("id,code").in("id", gradeIds.slice(i, i + BATCH));
-    if (error) throw error;
+    if (error) boardError(error, "house_grades");
     for (const grade of data ?? []) houseGrades.set(Number(grade.id), String(grade.code));
   }
   const worked = new Set(rows.filter((r) => !r.absent && Number(r.hours) > 0).map((r) => Number(r.period_id)));

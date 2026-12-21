@@ -173,6 +173,7 @@ grant execute on function trangway.open_worker_period(bigint,bigint,bigint,text)
   trangway.close_worker_period(bigint,bigint) to anon, authenticated, service_role;
 
 -- Giữ mô hình quyền hiện tại của dự án. Anon có quyền Data API với bảng công.
+grant usage on schema trangway to anon, authenticated, service_role;
 grant select on trangway.worker_employment_periods to anon, authenticated, service_role;
 grant select, insert, update, delete on trangway.worker_period_timesheets to anon, authenticated, service_role;
 drop policy if exists employment_period_read on trangway.worker_employment_periods;

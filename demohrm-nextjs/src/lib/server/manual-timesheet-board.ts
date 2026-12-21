@@ -19,7 +19,7 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
   const companyRows = new Map<number, string>();
   for (let offset = 0; ; offset += PAGE) {
     const { data, error } = await db.from("companies").select("id,short_name").order("id").range(offset, offset + PAGE - 1);
-    if (error) throw error;
+    if (error) boardError(error, "companies");
     for (const row of data ?? []) companyRows.set(Number(row.id), String(row.short_name ?? ""));
     if ((data?.length ?? 0) < PAGE) break;
   }
@@ -33,7 +33,7 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
       .is("resign_date", null).lte("start_work_date", days[days.length - 1]).order("id").range(offset, offset + PAGE - 1);
     if (company) query = query.in("current_company_id", companyIds);
     const { data, error } = await query;
-    if (error) throw error;
+    if (error) boardError(error, "workers");
     workers.push(...(data ?? []) as WorkerDateRecord[]);
     if ((data?.length ?? 0) < PAGE) break;
   }
@@ -45,7 +45,7 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
     const { data, error } = await db.from("worker_employment_periods")
       .select("id,worker_id,company_id,recruiter_id,employment_type,start_date,end_date,lock_start,lock_end,kpi_excluded")
       .in("worker_id", ids.slice(i, i + BATCH)).order("start_date", { ascending: false });
-    if (error) throw error;
+    if (error) boardError(error, "worker_employment_periods");
     periods.push(...(data ?? []) as Period[]);
   }
   const byWorker = new Map<number, Period[]>();
@@ -61,7 +61,7 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
         const { error } = await db.from("worker_employment_periods").update({
           start_date: open.start_date > worker.start_work_date ? worker.start_work_date : open.start_date,
         }).eq("id", open.id);
-        if (error) throw error;
+        if (error) boardError(error, "worker_employment_periods");
         changed += 1;
       }
       continue;
@@ -72,7 +72,7 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
         start_date: last.start_date > worker.start_work_date ? worker.start_work_date : last.start_date,
         end_date: null,
       }).eq("id", last.id);
-      if (error) throw error;
+      if (error) boardError(error, "worker_employment_periods");
       changed += 1;
       continue;
     }
@@ -80,7 +80,7 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
       worker_id: worker.id, company_id: companyId, recruiter_id: worker.recruiter_id,
       employment_type: worker.employment_type, start_date: worker.start_work_date, lock_start: false, lock_end: false,
     });
-    if (error && error.code !== "23505") throw error;
+    if (error && error.code !== "23505") boardError(error, "worker_employment_periods");
     if (!error) changed += 1;
   }
   return changed;

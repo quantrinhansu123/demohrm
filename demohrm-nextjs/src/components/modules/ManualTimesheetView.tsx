@@ -354,7 +354,7 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
                 </span>
                 <div className="mt-0.5 text-[11px] font-normal leading-snug text-slate-500">
                   {worker.employmentType === "official" ? "Chính thức" : worker.employmentType === "seasonal" ? "Thời vụ" : worker.employmentType === "probation" ? "Thử việc" : "Chưa phân loại"}
-                  {` · ${statusLabels[worker.status] ?? worker.status} · Đợt ${dateLabel(worker.startDate)}`}
+                  {` · ${statusLabels[worker.status] ?? worker.status} · Vào làm ${dateLabel(worker.startDate)}${worker.endDate ? ` · Nghỉ ${dateLabel(worker.endDate)}` : ""}`}
                   {worker.endDate ? ` – ${dateLabel(worker.endDate)}` : ""}
                 </div>
               </td>

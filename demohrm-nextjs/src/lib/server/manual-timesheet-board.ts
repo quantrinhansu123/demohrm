@@ -11,9 +11,9 @@ function boardError(error: { code?: string; message: string }, table: string): n
 }
 type Period = { id: number; worker_id: number; company_id: number | null; recruiter_id: number | null;
   employment_type: string | null; start_date: string; end_date: string | null; lock_start: boolean; lock_end: boolean; kpi_excluded: boolean };
-type WorkerDateRecord = { id: number; current_company_id: number | null; recruiter_id: number | null; employment_type: string | null; start_work_date: string };
+type WorkerDateRecord = { id: number; current_company_id: number | null; recruiter_id: number | null; employment_type: string | null; start_work_date: string; resign_date: string | null };
 
-/** Keep timesheet periods open when a worker has a start date but no resignation date. */
+/** Maintain internal attendance references from the dates entered on the worker profile. */
 export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: string): Promise<number> {
   const db = getSupabase();
   const companyRows = new Map<number, string>();
@@ -28,9 +28,9 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
 
   const workers: WorkerDateRecord[] = [];
   for (let offset = 0; ; offset += PAGE) {
-    let query = db.from("workers").select("id,current_company_id,recruiter_id,employment_type,start_work_date")
+    let query = db.from("workers").select("id,current_company_id,recruiter_id,employment_type,start_work_date,resign_date")
       .is("staff_profile_id", null).not("current_company_id", "is", null).not("start_work_date", "is", null)
-      .is("resign_date", null).lte("start_work_date", days[days.length - 1]).order("id").range(offset, offset + PAGE - 1);
+      .lte("start_work_date", days[days.length - 1]).order("id").range(offset, offset + PAGE - 1);
     if (company) query = query.in("current_company_id", companyIds);
     const { data, error } = await query;
     if (error) boardError(error, "workers");
@@ -56,32 +56,31 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
     await Promise.all(workers.slice(offset, offset + 4).map(async (worker) => {
     const companyId = Number(worker.current_company_id);
     const sameCompany = (byWorker.get(Number(worker.id)) ?? []).filter((period) => Number(period.company_id) === companyId);
-    const open = sameCompany.find((period) => period.end_date == null);
-    if (open) {
-      if (open.start_date > worker.start_work_date) {
-        const { error } = await db.from("worker_employment_periods").update({
-          start_date: open.start_date > worker.start_work_date ? worker.start_work_date : open.start_date,
-        }).eq("id", open.id);
-        if (error) boardError(error, "worker_employment_periods");
-        changed += 1;
-      }
-      return;
-    }
-    const last = sameCompany[0];
-    if (last) {
+    // Match the current profile first; retain separate earlier employment history.
+    const current = sameCompany.find((period) => period.start_date === worker.start_work_date)
+      ?? sameCompany.find((period) => period.end_date == null)
+      ?? (sameCompany[0]?.start_date > worker.start_work_date ? sameCompany[0] : undefined);
+    if (worker.resign_date && worker.resign_date < worker.start_work_date) return;
+    if (current) {
+      if (current.start_date === worker.start_work_date && current.end_date === worker.resign_date) return;
       const { error } = await db.from("worker_employment_periods").update({
-        start_date: last.start_date > worker.start_work_date ? worker.start_work_date : last.start_date,
-        end_date: null,
-      }).eq("id", last.id);
+        start_date: worker.start_work_date,
+        end_date: worker.resign_date,
+      }).eq("id", current.id);
       if (error) boardError(error, "worker_employment_periods");
       changed += 1;
       return;
     }
-    const { error } = await db.from("worker_employment_periods").insert({
+    const { data: inserted, error } = await db.from("worker_employment_periods").insert({
       worker_id: worker.id, company_id: companyId, recruiter_id: worker.recruiter_id,
       employment_type: worker.employment_type, start_date: worker.start_work_date, lock_start: false, lock_end: false,
-    });
+    }).select("id").single();
     if (error && error.code !== "23505") boardError(error, "worker_employment_periods");
+    if (inserted && worker.resign_date) {
+      const { error: endError } = await db.from("worker_employment_periods")
+        .update({ end_date: worker.resign_date }).eq("id", inserted.id);
+      if (endError) boardError(endError, "worker_employment_periods");
+    }
     if (!error) changed += 1;
     }));
   }
@@ -89,6 +88,7 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
 }
 
 export async function loadManualTimesheetBoard(days: string[], company: string): Promise<ManualBoard> {
+  await ensureOpenPeriodsFromWorkerDates(days, company);
   const db = getSupabase();
   const companies = new Map<number, string>();
   for (let offset = 0; ; offset += PAGE) {

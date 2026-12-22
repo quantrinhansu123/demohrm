@@ -18,7 +18,6 @@ import { StatusPill, statusToneForWorker } from "@/components/ui/badge";
 import { Field, Modal, inputClass } from "@/components/ui/modal";
 import { SuggestInput } from "@/components/ui/suggest-input";
 import { HandoverInvite } from "@/components/workers/HandoverInvite";
-import { WorkerEmploymentPeriods } from "@/components/workers/WorkerEmploymentPeriods";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Worker } from "@/types/hrm";
@@ -356,7 +355,6 @@ export function WorkerDetailModal({
 
       {tab === "job" && (
         <div className="mt-3">
-          <WorkerEmploymentPeriods key={worker.id} workerId={worker.id} />
           <div className="mb-2 flex items-center justify-between">
             <h4 className="text-[14px] font-bold text-slate-900">Lịch sử các đợt làm việc ({assignments.length || 1})</h4>
             {canEditWorker ? (

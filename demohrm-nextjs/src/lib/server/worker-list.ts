@@ -31,6 +31,10 @@ export type WorkerListFilters = {
   managerId: number | null;
   createdFrom: string | null;
   createdTo: string | null;
+  /** start_work_date >= giá trị này. */
+  startWorkFrom: string | null;
+  /** resign_date <= giá trị này (người chưa có ngày nghỉ không khớp). */
+  resignTo: string | null;
 };
 
 type PublicRow = {
@@ -168,7 +172,7 @@ export class WorkerListQueryBuilder {
   readonly filters: WorkerListFilters;
   private managerScopedIds: number[] | null = null;
   private nationalIdScopedIds: number[] | null = null;
-  private createdDateScopedIds: number[] | null = null;
+  private dateScopedIds: number[] | null = null;
   private emptyResult = false;
   private prepared = false;
 
@@ -188,6 +192,8 @@ export class WorkerListQueryBuilder {
       managerId: null,
       createdFrom: validDateParam(sp.get("created_from")),
       createdTo: validDateParam(sp.get("created_to")),
+      startWorkFrom: validDateParam(sp.get("start_work_from")),
+      resignTo: validDateParam(sp.get("resign_to")),
     };
     for (const field of WORKER_FILTER_FIELDS) {
       const parsed = field.parse(sp);
@@ -234,18 +240,22 @@ export class WorkerListQueryBuilder {
         .filter((id) => Number.isInteger(id) && id > 0);
       if (this.nationalIdScopedIds.length === 0) this.emptyResult = true;
     }
-    if (this.filters.createdFrom || this.filters.createdTo) {
+    // Gộp mọi điều kiện ngày vào một query để chỉ có một danh sách id trên URL.
+    const { createdFrom, createdTo, startWorkFrom, resignTo } = this.filters;
+    if (createdFrom || createdTo || startWorkFrom || resignTo) {
       const ids: number[] = [];
       const pageSize = 1000;
       for (let offset = 0; ; offset += pageSize) {
-        let createdQuery = getSupabase().from("workers").select("id").order("id");
-        if (this.filters.createdFrom) {
-          createdQuery = createdQuery.gte("created_at", `${this.filters.createdFrom}T00:00:00+07:00`);
+        let dateQuery = getSupabase().from("workers").select("id").order("id");
+        if (createdFrom) {
+          dateQuery = dateQuery.gte("created_at", `${createdFrom}T00:00:00+07:00`);
         }
-        if (this.filters.createdTo) {
-          createdQuery = createdQuery.lt("created_at", `${nextDate(this.filters.createdTo)}T00:00:00+07:00`);
+        if (createdTo) {
+          dateQuery = dateQuery.lt("created_at", `${nextDate(createdTo)}T00:00:00+07:00`);
         }
-        const matched = await createdQuery.range(offset, offset + pageSize - 1);
+        if (startWorkFrom) dateQuery = dateQuery.gte("start_work_date", startWorkFrom);
+        if (resignTo) dateQuery = dateQuery.lte("resign_date", resignTo);
+        const matched = await dateQuery.range(offset, offset + pageSize - 1);
         if (matched.error) throw matched.error;
         const pageIds = (matched.data ?? [])
           .map((row) => Number(row.id))
@@ -253,7 +263,7 @@ export class WorkerListQueryBuilder {
         ids.push(...pageIds);
         if (pageIds.length < pageSize) break;
       }
-      this.createdDateScopedIds = ids;
+      this.dateScopedIds = ids;
       if (ids.length === 0) this.emptyResult = true;
     }
     this.prepared = true;
@@ -287,8 +297,8 @@ export class WorkerListQueryBuilder {
     if (this.nationalIdScopedIds) {
       q = q.in("id", this.nationalIdScopedIds);
     }
-    if (this.createdDateScopedIds) {
-      q = q.in("id", this.createdDateScopedIds);
+    if (this.dateScopedIds) {
+      q = q.in("id", this.dateScopedIds);
     }
     return q as T;
   }
@@ -304,6 +314,8 @@ export class WorkerListQueryBuilder {
     if (this.filters.createdFrom || this.filters.createdTo) {
       parts.push(`Ngày nhập: ${this.filters.createdFrom ?? "đầu"} – ${this.filters.createdTo ?? "nay"}`);
     }
+    if (this.filters.startWorkFrom) parts.push(`Vào làm từ: ${this.filters.startWorkFrom}`);
+    if (this.filters.resignTo) parts.push(`Nghỉ đến: ${this.filters.resignTo}`);
     for (const field of WORKER_FILTER_FIELDS) {
       const value = this.filters[field.key];
       if (!hasFilterValue(value as ParsedValue | null | "") || !field.subtitle) continue;

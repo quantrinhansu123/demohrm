@@ -182,6 +182,8 @@ export function WorkersView({ onViewDetail }: { onViewDetail: (w: Worker) => voi
   const [type, setType] = useState("");
   const [createdFrom, setCreatedFrom] = useState("");
   const [createdTo, setCreatedTo] = useState("");
+  const [startWorkFrom, setStartWorkFrom] = useState("");
+  const [resignTo, setResignTo] = useState("");
   const [saleId, setSaleId] = useState<number | null>(null);
   const [managerId, setManagerId] = useState<number | null>(null);
   const [offset, setOffset] = useState(0);
@@ -205,7 +207,7 @@ export function WorkersView({ onViewDetail }: { onViewDetail: (w: Worker) => voi
 
   useEffect(() => {
     setOffset(0);
-  }, [qDebounced, companyFilter, status, type, saleId, managerId, createdFrom, createdTo]);
+  }, [qDebounced, companyFilter, status, type, saleId, managerId, createdFrom, createdTo, startWorkFrom, resignTo]);
 
   const staffOptions = useMemo(
     () => [...staff].sort((a, b) => a.full_name.localeCompare(b.full_name, "vi")),
@@ -229,6 +231,8 @@ export function WorkersView({ onViewDetail }: { onViewDetail: (w: Worker) => voi
         managerId: managerId ?? undefined,
         createdFrom: createdFrom || undefined,
         createdTo: createdTo || undefined,
+        startWorkFrom: startWorkFrom || undefined,
+        resignTo: resignTo || undefined,
         limit: PAGE,
         offset,
       });
@@ -240,7 +244,7 @@ export function WorkersView({ onViewDetail }: { onViewDetail: (w: Worker) => voi
     } finally {
       setLoading(false);
     }
-  }, [companyFilter, status, type, saleId, managerId, createdFrom, createdTo, qDebounced, offset]);
+  }, [companyFilter, status, type, saleId, managerId, createdFrom, createdTo, startWorkFrom, resignTo, qDebounced, offset]);
 
   useEffect(() => {
     void reload();
@@ -270,6 +274,8 @@ export function WorkersView({ onViewDetail }: { onViewDetail: (w: Worker) => voi
         managerId: managerId ?? undefined,
         createdFrom: createdFrom || undefined,
         createdTo: createdTo || undefined,
+        startWorkFrom: startWorkFrom || undefined,
+        resignTo: resignTo || undefined,
       });
       downloadBlob(blob, filename || "nguoi-lao-dong.xlsx");
     } catch (e) {
@@ -301,6 +307,8 @@ export function WorkersView({ onViewDetail }: { onViewDetail: (w: Worker) => voi
             managerId: managerId ?? undefined,
             createdFrom: createdFrom || undefined,
             createdTo: createdTo || undefined,
+            startWorkFrom: startWorkFrom || undefined,
+            resignTo: resignTo || undefined,
             limit: 200,
             offset: pageOffset,
           });
@@ -470,6 +478,28 @@ export function WorkersView({ onViewDetail }: { onViewDetail: (w: Worker) => voi
               onChange={(event) => setCreatedTo(event.target.value)}
               className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[13px] text-slate-800"
               aria-label="Ngày nhập đến ngày"
+            />
+          </label>
+          <label className="flex items-center gap-2 text-[12px] text-slate-500">
+            <span>Ngày vào làm từ</span>
+            <input
+              type="date"
+              value={startWorkFrom}
+              max={resignTo || undefined}
+              onChange={(event) => setStartWorkFrom(event.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[13px] text-slate-800"
+              aria-label="Ngày vào làm từ"
+            />
+          </label>
+          <label className="flex items-center gap-2 text-[12px] text-slate-500">
+            <span>Ngày nghỉ đến</span>
+            <input
+              type="date"
+              value={resignTo}
+              min={startWorkFrom || undefined}
+              onChange={(event) => setResignTo(event.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[13px] text-slate-800"
+              aria-label="Ngày nghỉ đến"
             />
           </label>
           <span className="ml-auto text-[13px] text-slate-500">Tổng số: <strong className="text-slate-900">{total}</strong></span>

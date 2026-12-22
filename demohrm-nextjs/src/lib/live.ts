@@ -231,6 +231,10 @@ export interface WorkerFilter {
   managerId?: number;
   createdFrom?: string;
   createdTo?: string;
+  /** Ngày vào làm từ ngày này trở đi. */
+  startWorkFrom?: string;
+  /** Ngày nghỉ đến hết ngày này. */
+  resignTo?: string;
   limit?: number;
   offset?: number;
 }
@@ -265,6 +269,8 @@ export function fetchLiveWorkers(f?: WorkerFilter, opts?: ApiOptions): Promise<W
   if (f?.managerId) p.set("manager_id", String(f.managerId));
   if (f?.createdFrom) p.set("created_from", f.createdFrom);
   if (f?.createdTo) p.set("created_to", f.createdTo);
+  if (f?.startWorkFrom) p.set("start_work_from", f.startWorkFrom);
+  if (f?.resignTo) p.set("resign_to", f.resignTo);
   if (f?.limit) p.set("limit", String(f.limit));
   if (f?.offset) p.set("offset", String(f.offset));
   const qs = p.toString();
@@ -285,6 +291,8 @@ export function downloadLiveWorkersExcel(filter?: WorkerExportFilter): Promise<D
   if (filter?.managerId) p.set("manager_id", String(filter.managerId));
   if (filter?.createdFrom) p.set("created_from", filter.createdFrom);
   if (filter?.createdTo) p.set("created_to", filter.createdTo);
+  if (filter?.startWorkFrom) p.set("start_work_from", filter.startWorkFrom);
+  if (filter?.resignTo) p.set("resign_to", filter.resignTo);
   return apiDownload(`/workers?${p.toString()}`);
 }
 

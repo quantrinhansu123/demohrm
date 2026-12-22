@@ -1,7 +1,7 @@
 import "server-only";
 
 import { getSupabase } from "@/lib/server/db";
-import { showEmploymentOnTimesheet } from "@/lib/timesheet-period";
+import { pickProfilePeriod, showEmploymentOnTimesheet } from "@/lib/timesheet-period";
 import type { ManualBoard, ManualEntry, ManualWorker } from "@/types/manual-timesheet";
 
 const PAGE = 500;
@@ -57,9 +57,7 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
     const companyId = Number(worker.current_company_id);
     const sameCompany = (byWorker.get(Number(worker.id)) ?? []).filter((period) => Number(period.company_id) === companyId);
     // Match the current profile first; retain separate earlier employment history.
-    const current = sameCompany.find((period) => period.start_date === worker.start_work_date)
-      ?? sameCompany.find((period) => period.end_date == null)
-      ?? (sameCompany[0]?.start_date > worker.start_work_date ? sameCompany[0] : undefined);
+    const current = pickProfilePeriod(sameCompany, worker.start_work_date, worker.resign_date);
     if (worker.resign_date && worker.resign_date < worker.start_work_date) return;
     if (current) {
       if (current.start_date === worker.start_work_date && current.end_date === worker.resign_date) return;
@@ -67,6 +65,11 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
         start_date: worker.start_work_date,
         end_date: worker.resign_date,
       }).eq("id", current.id);
+      // One conflicting profile must not block the whole board.
+      if (error?.code === "23505") {
+        console.error("employment_period_sync_conflict", { workerId: worker.id, periodId: current.id });
+        return;
+      }
       if (error) boardError(error, "worker_employment_periods");
       changed += 1;
       return;

@@ -172,8 +172,10 @@ export async function PATCH(
       if (changesRecruiter || changesManager) {
         return json({ error: "forbidden", message: "Bạn không được đổi người phụ trách." }, 403);
       }
-      if (raw["status"] !== undefined && Number(owner.recruiter_id) !== Number(auth.staffId)) {
-        return json({ error: "forbidden", message: "Chỉ nhân viên tư vấn của hồ sơ được đổi trạng thái." }, 403);
+      const isRecruiter = Number(owner.recruiter_id) === Number(auth.staffId);
+      const isManager = Number(owner.manager_id) === Number(auth.staffId);
+      if (body["status"] !== undefined && !isRecruiter && !isManager) {
+        return json({ error: "forbidden", message: "Chỉ nhân viên tư vấn hoặc người phụ trách của hồ sơ được đổi trạng thái." }, 403);
       }
     }
 

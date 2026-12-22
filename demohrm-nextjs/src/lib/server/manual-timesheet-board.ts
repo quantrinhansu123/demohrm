@@ -17,8 +17,8 @@ type WorkerDateRecord = { id: number; current_company_id: number | null; recruit
 export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: string): Promise<number> {
   const db = getSupabase();
   const companyRows = new Map<number, string>();
-  for (let offset = 0; ; offset += PAGE) {
-    const { data, error } = await db.from("companies").select("id,short_name").order("id").range(offset, offset + PAGE - 1);
+  for (let offset = 0; company; offset += PAGE) {
+    const { data, error } = await db.from("companies").select("id,short_name").eq("short_name", company).order("id").range(offset, offset + PAGE - 1);
     if (error) boardError(error, "companies");
     for (const row of data ?? []) companyRows.set(Number(row.id), String(row.short_name ?? ""));
     if ((data?.length ?? 0) < PAGE) break;
@@ -52,7 +52,8 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
   for (const period of periods) byWorker.set(Number(period.worker_id), [...(byWorker.get(Number(period.worker_id)) ?? []), period]);
 
   let changed = 0;
-  for (const worker of workers) {
+  for (let offset = 0; offset < workers.length; offset += 4) {
+    await Promise.all(workers.slice(offset, offset + 4).map(async (worker) => {
     const companyId = Number(worker.current_company_id);
     const sameCompany = (byWorker.get(Number(worker.id)) ?? []).filter((period) => Number(period.company_id) === companyId);
     const open = sameCompany.find((period) => period.end_date == null);
@@ -64,7 +65,7 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
         if (error) boardError(error, "worker_employment_periods");
         changed += 1;
       }
-      continue;
+      return;
     }
     const last = sameCompany[0];
     if (last) {
@@ -74,7 +75,7 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
       }).eq("id", last.id);
       if (error) boardError(error, "worker_employment_periods");
       changed += 1;
-      continue;
+      return;
     }
     const { error } = await db.from("worker_employment_periods").insert({
       worker_id: worker.id, company_id: companyId, recruiter_id: worker.recruiter_id,
@@ -82,6 +83,7 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
     });
     if (error && error.code !== "23505") boardError(error, "worker_employment_periods");
     if (!error) changed += 1;
+    }));
   }
   return changed;
 }
@@ -112,14 +114,15 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
     if (page.length < PAGE) break;
     cursor = Number(page[page.length - 1].id);
   }
-  const savedIds = new Set<number>();
+  const savedRows: ManualEntry[] = [];
   for (let offset = 0; ; offset += PAGE) {
-    const { data, error } = await db.from("worker_period_timesheets").select("period_id")
+    const { data, error } = await db.from("worker_period_timesheets").select("period_id,work_date,hours,shift_type,absent")
       .gte("work_date", days[0]).lte("work_date", days[days.length - 1]).order("period_id").order("work_date").range(offset, offset + PAGE - 1);
     if (error) boardError(error, "worker_period_timesheets");
-    for (const row of data ?? []) savedIds.add(Number(row.period_id));
+    savedRows.push(...(data ?? []) as ManualEntry[]);
     if ((data?.length ?? 0) < PAGE) break;
   }
+  const savedIds = new Set(savedRows.map((row) => Number(row.period_id)));
   const known = new Set(periods.map((p) => Number(p.id)));
   const missing = [...savedIds].filter((id) => !known.has(id));
   for (let i = 0; i < missing.length; i += BATCH) {
@@ -133,7 +136,8 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
   const people = new Map<number, { full_name: string; status: string; staff_profile_id: number | null; house_grade_id: number | null }>();
   const houseGrades = new Map<number, string>();
   const names = new Map<number, string>();
-  const rows: ManualEntry[] = [];
+  const periodIds = new Set(periods.map((period) => Number(period.id)));
+  const rows = savedRows.filter((row) => periodIds.has(Number(row.period_id)));
   const chunks = (ids: number[]) => Array.from({ length: Math.ceil(ids.length / BATCH) }, (_, i) => ids.slice(i * BATCH, (i + 1) * BATCH));
   const tasks: Array<() => Promise<void>> = [
     ...chunks([...new Set(periods.map((p) => Number(p.worker_id)))]).map((ids) => async () => {
@@ -145,22 +149,6 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
       const { data, error } = await db.from("staff").select("id,full_name").in("id", ids);
       if (error) boardError(error, "staff");
       for (const s of data ?? []) names.set(Number(s.id), String(s.full_name ?? ""));
-    }),
-    ...chunks(periods.map((p) => Number(p.id))).map((ids) => async () => {
-      let last: { id: number; date: string } | undefined;
-      for (;;) {
-        let query = db.from("worker_period_timesheets").select("period_id,work_date,hours,shift_type,absent")
-          .in("period_id", ids).gte("work_date", days[0]).lte("work_date", days[days.length - 1])
-          .order("period_id").order("work_date").limit(1000);
-        if (last) query = query.or(`period_id.gt.${last.id},and(period_id.eq.${last.id},work_date.gt.${last.date})`);
-        const { data, error } = await query;
-        if (error) boardError(error, "worker_period_timesheets");
-        const page = data ?? [];
-        rows.push(...page as ManualEntry[]);
-        if (page.length < 1000) break;
-        const tail = page[page.length - 1];
-        last = { id: Number(tail.period_id), date: String(tail.work_date) };
-      }
     }),
   ];
   for (let i = 0; i < tasks.length; i += 4) await Promise.all(tasks.slice(i, i + 4).map((task) => task()));

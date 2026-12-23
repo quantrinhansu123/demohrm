@@ -5,6 +5,7 @@ import { getSupabase } from "@/lib/server/db";
 import { apiError, json, readBody, searchParams } from "@/lib/server/http";
 import { ROLE } from "@/lib/server/roles";
 import { applyWorkerPhonePrivacy } from "@/lib/server/worker-privacy";
+import { nextWorkerCode } from "@/lib/server/worker-code";
 import { findBlockingDuplicate } from "@/lib/server/worker-duplicates";
 import {
   buildWorkersExcelResponse,
@@ -68,24 +69,16 @@ async function loadWorkerExtras(ids: number[]): Promise<WorkerExtra[]> {
 }
 
 const ACTIVE_UNIQUE_INDEX = "workers_national_id_active_unique";
+const CODE_UNIQUE = "workers_code_key";
+const CODE_ATTEMPTS = 3;
 
 // 23505 sau khi da qua findBlockingDuplicate: hoac dong thoi tao trung (index tung phan),
 // hoac DB con rang buoc UNIQUE cu chua duoc go.
 function duplicateInsertMessage(dbMessage?: string): string {
   if (dbMessage?.includes(ACTIVE_UNIQUE_INDEX)) return "CCCD vừa được tạo ở hồ sơ khác. Tải lại và kiểm trùng.";
+  if (dbMessage?.includes(CODE_UNIQUE)) return "Mã NLĐ đã được dùng ở hồ sơ khác. Bấm Lưu lại để lấy mã mới.";
   const constraint = /unique constraint "([^"]+)"/.exec(dbMessage ?? "")?.[1] ?? "UNIQUE";
   return `DB còn ràng buộc ${constraint} chặn CCCD/SĐT trùng. Chạy supabase/drop-national-id-unique.sql trong Supabase SQL editor.`;
-}
-
-async function nextWorkerCode(): Promise<string> {
-  const { data, error } = await getSupabase().from("workers").select("code");
-  if (error) throw error;
-  let max = 0;
-  for (const row of data ?? []) {
-    const n = Number(/^NL-(\d+)$/.exec(String(row.code))?.[1] ?? 0);
-    if (n > max) max = n;
-  }
-  return `NL-${String(max + 1).padStart(3, "0")}`;
 }
 
 // GET /api/v1/workers — danh sách NLD; thêm export=1 để xuất Excel (cùng bộ lọc search).
@@ -181,14 +174,17 @@ export async function POST(req: Request): Promise<Response> {
     const blocking = await findBlockingDuplicate(body);
     if (blocking) return json({ error: "duplicate", message: blocking.message }, 409);
     if (ctx.staffId) body["created_by"] = Number(ctx.staffId);
-    if (!body["code"]) body["code"] = await nextWorkerCode();
-    const { data, error } = await getSupabase().from("workers").insert(body).select(PUBLIC_RETURN).single();
-    if (error) {
+    const autoCode = !body["code"];
+    // Hai nguoi luu cung luc co the nhan cung mot ma tu sinh: lay ma moi roi thu lai.
+    for (let attempt = 1; ; attempt += 1) {
+      if (autoCode) body["code"] = await nextWorkerCode();
+      const { data, error } = await getSupabase().from("workers").insert(body).select(PUBLIC_RETURN).single();
+      if (!error) return json(data, 201);
       const err = error as { code?: string; message?: string };
-      if (err.code === "23505") return json({ error: "duplicate", message: duplicateInsertMessage(err.message) }, 409);
-      throw error;
+      if (err.code !== "23505") throw error;
+      if (autoCode && attempt < CODE_ATTEMPTS && err.message?.includes(CODE_UNIQUE)) continue;
+      return json({ error: "duplicate", message: duplicateInsertMessage(err.message) }, 409);
     }
-    return json(data, 201);
   } catch (e) {
     return apiError(e);
   }

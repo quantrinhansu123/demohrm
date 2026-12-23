@@ -3,6 +3,7 @@ export const runtime = "nodejs";
 import { getAuth } from "@/lib/server/authctx";
 import { getSupabase } from "@/lib/server/db";
 import { apiError, json, readBody } from "@/lib/server/http";
+import { loadWorkerCodes } from "@/lib/server/worker-code";
 
 const LIST = "id,work_date,check_in_at,check_out_at,check_in_lat,check_in_lng,check_in_distance_m,work_units,status,worker:workers(code,full_name),site:work_sites(name),shift:shifts(name)";
 
@@ -31,9 +32,7 @@ function phoneOf(staffId: number, phone: string | null): string {
 }
 
 async function nextWorkerCode(): Promise<string> {
-  const { data, error } = await getSupabase().from("workers").select("code");
-  if (error) throw error;
-  const used = new Set((data ?? []).map((row) => String(row.code)));
+  const used = new Set(await loadWorkerCodes());
   let n = 20;
   while (used.has(String(n))) n += 1;
   return String(n);

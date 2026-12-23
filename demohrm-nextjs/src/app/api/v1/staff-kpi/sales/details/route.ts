@@ -2,7 +2,7 @@ import { getAuth } from "@/lib/server/authctx";
 import { apiError, json, searchParams } from "@/lib/server/http";
 import { loadManualTimesheetBoard } from "@/lib/server/manual-timesheet-board";
 import { timesheetPeriod } from "@/lib/timesheet-period";
-import { isPeriodInKpi } from "@/lib/sales-kpi";
+import { isPeriodInKpi, salesKpiByWorker } from "@/lib/sales-kpi";
 
 export async function GET(req: Request): Promise<Response> {
   try {
@@ -30,6 +30,7 @@ export async function GET(req: Request): Promise<Response> {
       if (row.absent) person.offDays += 1;
       else if (Number(row.hours) > 0) person.workDays += 1;
     }
-    return json({ workers: [...people.values()].sort((a, b) => a.name.localeCompare(b.name, "vi")) });
+    const kpi = salesKpiByWorker(board, staffId, days[days.length - 1]);
+    return json({ workers: [...people.values()].map((person) => ({ ...person, ...kpi.get(person.workerId) })).sort((a, b) => a.name.localeCompare(b.name, "vi")) });
   } catch (error) { return apiError(error); }
 }

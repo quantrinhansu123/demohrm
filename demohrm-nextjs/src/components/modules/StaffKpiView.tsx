@@ -8,9 +8,10 @@ import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { ModuleHeader } from "@/components/modules/ModuleHeader";
 import { MonthYearPicker } from "@/components/ui/month-year-picker";
+import { workerKpiLabel, type WorkerKpi } from "@/lib/sales-kpi";
 
 type Staff = { id: number; code: string; full_name: string; title: string | null; status: string; inactive_since?: string | null };
-type WorkerKpiDetail = { workerId: number; name: string; company: string; houseGrade: string; workDays: number; offDays: number };
+type WorkerKpiDetail = { workerId: number; name: string; company: string; houseGrade: string; workDays: number; offDays: number } & WorkerKpi;
 const checkboxStyle = "kpi-checkbox";
 function todayInVietnam() {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -183,8 +184,11 @@ export function StaffKpiView({ active = true }: { active?: boolean }) {
       {detailsError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-700">{detailsError}</p>}
       {!detailsLoading && !detailsError && <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="w-full min-w-[680px] text-left text-sm">
-          <thead className="bg-slate-50 text-slate-600"><tr>{["Tên người lao động", "Tên công ty", "Cấp nhà", "SL ngày làm việc", "SL ngày nghỉ"].map((label) => <th key={label} className="px-3 py-2.5">{label}</th>)}</tr></thead>
-          <tbody>{workerDetails.map((worker) => <tr key={worker.workerId} className="border-t border-slate-100"><td className="px-3 py-2.5 font-medium">{worker.name}</td><td className="px-3 py-2.5">{worker.company || "—"}</td><td className="px-3 py-2.5">{worker.houseGrade || "—"}</td><td className="px-3 py-2.5">{worker.workDays}</td><td className="px-3 py-2.5">{worker.offDays}</td></tr>)}</tbody>
+          <thead className="bg-slate-50 text-slate-600"><tr>{["Tên người lao động", "Tên công ty", "Cấp nhà", "SL ngày làm việc", "SL ngày nghỉ", "Công tính KPI"].map((label) => <th key={label} className="px-3 py-2.5">{label}</th>)}</tr></thead>
+          <tbody>{workerDetails.map((worker) => <tr key={worker.workerId} className="border-t border-slate-100"><td className="px-3 py-2.5 font-medium">{worker.name}</td><td className="px-3 py-2.5">{worker.company || "—"}</td><td className="px-3 py-2.5">{worker.houseGrade || "—"}</td><td className="px-3 py-2.5">{worker.workDays}</td><td className="px-3 py-2.5">{worker.offDays}</td><td className="px-3 py-2.5">{workerKpiLabel(worker)}</td></tr>)}</tbody>
+          {workerDetails.length > 0 && <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold"><tr><td colSpan={3} className="px-3 py-2.5">Tổng</td>
+            <td className="px-3 py-2.5">{workerDetails.reduce((sum, worker) => sum + worker.workDays, 0)}</td><td className="px-3 py-2.5">{workerDetails.reduce((sum, worker) => sum + worker.offDays, 0)}</td>
+            <td className="px-3 py-2.5 text-[#0052cc]">{workerDetails.reduce((sum, worker) => sum + worker.kpiValue, 0)}</td></tr></tfoot>}
         </table>
         {!workerDetails.length && <p className="p-5 text-center text-slate-500">Nhân sự này chưa có người lao động được tính KPI trong kỳ.</p>}
       </div>}

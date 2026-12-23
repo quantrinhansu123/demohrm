@@ -11,6 +11,17 @@ export function isPeriodInKpi(period: ManualWorker, periodEnd: string): boolean 
   return !(period.employmentType === "official" && resigned);
 }
 
+/** Số NLĐ chính thức của từng người phụ trách. Mỗi NLĐ đếm một lần, không phụ thuộc số công. */
+export function countOfficialWorkers(board: ManualBoard, periodEnd: string): Map<number, number> {
+  const workers = new Map<number, Set<number>>();
+  for (const period of board.workers) {
+    if (period.employmentType !== "official" || !period.recruiterId || !isPeriodInKpi(period, periodEnd)) continue;
+    const ids = workers.get(period.recruiterId) ?? new Set<number>();
+    workers.set(period.recruiterId, ids.add(period.workerId));
+  }
+  return new Map([...workers].map(([staffId, ids]) => [staffId, ids.size]));
+}
+
 /** Từ 5 ngày công mới tính KPI. Chính thức chưa nhập công tính một người. */
 export function calculateSalesKpi(board: ManualBoard, periodEnd: string) {
   const worked = new Map<number, number>();

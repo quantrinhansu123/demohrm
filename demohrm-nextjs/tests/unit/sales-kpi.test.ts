@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateSalesKpi } from "../../src/lib/sales-kpi";
+import { calculateSalesKpi, countOfficialWorkers } from "../../src/lib/sales-kpi";
 import type { ManualWorker } from "../../src/types/manual-timesheet";
 
 function period(id: number, workerId: number, employmentType: string, recruiterId = 7): ManualWorker {
@@ -48,4 +48,16 @@ test("Chính thức nghỉ sau ngày cuối kỳ vẫn tính KPI của kỳ đó
   const worker = { ...period(1, 1, "official"), status: "resigned", endDate: "2026-12-26" };
   assert.deepEqual(calculateSalesKpi({ workers: [worker], rows: [] }, "2026-12-25"), [{ staffId: 7, value: 1 }]);
   assert.deepEqual(calculateSalesKpi({ workers: [worker], rows: [] }, "2027-01-25"), []);
+});
+
+test("Cột chính thức đếm số người, không cộng công", () => {
+  const resigned = { ...period(2, 2, "official"), status: "resigned", endDate: "2026-12-10" };
+  const rows = Array.from({ length: 20 }, (_, i) => ({
+    period_id: 1, work_date: `2026-12-${String(i + 1).padStart(2, "0")}`, hours: 8, shift_type: "day" as const, absent: false,
+  }));
+  const one = { workers: [period(1, 1, "official"), resigned], rows };
+  assert.deepEqual(calculateSalesKpi(one, "2026-12-25"), [{ staffId: 7, value: 20 }]);
+  assert.deepEqual([...countOfficialWorkers(one, "2026-12-25")], [[7, 1]]);
+  const twoPeriods = { workers: [period(1, 1, "official"), period(3, 1, "official"), period(4, 4, "seasonal")], rows };
+  assert.deepEqual([...countOfficialWorkers(twoPeriods, "2026-12-25")], [[7, 1]]);
 });

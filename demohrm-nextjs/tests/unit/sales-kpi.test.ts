@@ -16,22 +16,22 @@ test("KPI sale phân biệt đợt, ngày nghỉ và chính thức chưa nhập 
     { period_id: 3, work_date: "2026-11-28", hours: null, shift_type: "day" as const, absent: true },
     { period_id: 6, work_date: "2026-11-29", hours: 8, shift_type: "night" as const, absent: false },
   ];
-  assert.deepEqual(calculateSalesKpi({ workers, rows }, "2026-12-25"), [{ staffId: 7, value: 1 }, { staffId: 8, value: 1 }]);
+  assert.deepEqual(calculateSalesKpi({ workers, rows }, "2026-12-25"), [{ staffId: 7, value: 4 }, { staffId: 8, value: 1 }]);
 });
 
 test("Thử việc tính ngày có công, bỏ KPI theo đợt không ảnh hưởng đợt khác", () => {
   const excluded = { ...period(1, 10, "official"), kpiExcluded: true };
   const probation = period(2, 11, "probation");
   const rows = [1,2].map((id) => ({ period_id: id, work_date: "2026-12-01", hours: 8, shift_type: "day" as const, absent: false }));
-  assert.deepEqual(calculateSalesKpi({ workers: [excluded, probation], rows }, "2026-12-25"), [{ staffId: 7, value: 0 }]);
+  assert.deepEqual(calculateSalesKpi({ workers: [excluded, probation], rows }, "2026-12-25"), [{ staffId: 7, value: 1 }]);
 });
 
-test("Ngưỡng 5 công áp dụng cho từng đợt, kể cả chính thức đã nhập công", () => {
+test("Cộng mọi ngày đi làm, kể cả đợt dưới 5 công", () => {
   const workers = [period(1, 1, "seasonal"), period(2, 2, "official"), period(3, 3, "probation"), period(4, 4, "official")];
-  const rows = [1, 2, 3].flatMap((id) => Array.from({ length: id === 1 ? 4 : 5 }, (_, i) => ({
+  const rows = [1, 2, 3].flatMap((id) => Array.from({ length: id }, (_, i) => ({
     period_id: id, work_date: `2026-12-0${i + 1}`, hours: 8, shift_type: "day" as const, absent: false,
   })));
-  assert.deepEqual(calculateSalesKpi({ workers, rows }, "2026-12-25"), [{ staffId: 7, value: 11 }]);
+  assert.deepEqual(calculateSalesKpi({ workers, rows }, "2026-12-25"), [{ staffId: 7, value: 7 }]);
 });
 
 test("Chính thức đã nghỉ không tính KPI, thời vụ đã nghỉ và đợt chính thức còn làm vẫn tính", () => {
@@ -77,7 +77,7 @@ test("Tổng công tính KPI theo NLĐ bằng cột KPI và ghi đúng lý do", 
     assert.equal([...byWorker.values()].reduce((sum, kpi) => sum + kpi.kpiValue, 0), value);
   }
   const labels = [...salesKpiByWorker(board, 7, "2026-12-25")].map(([id, kpi]) => [id, workerKpiLabel(kpi)]);
-  assert.deepEqual(labels, [[1, "5"], [2, "0 (dưới 5 công, chưa tính)"], [3, "20"], [4, "1 (chưa nhập công)"],
-    [5, "6 (3 công ở đợt dưới 5 công, chưa tính)"], [6, "7 (gồm 1 chính thức chưa nhập công)"], [9, "0"],
+  assert.deepEqual(labels, [[1, "5"], [2, "4"], [3, "20"], [4, "1 (chưa nhập công)"],
+    [5, "9"], [6, "7 (gồm 1 chính thức chưa nhập công)"], [9, "0"],
     [10, "0 (7 công thuộc loại hình không tính KPI)"], [11, "0"]]);
 });

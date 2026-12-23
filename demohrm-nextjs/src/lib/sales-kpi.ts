@@ -22,7 +22,7 @@ export function countOfficialWorkers(board: ManualBoard, periodEnd: string): Map
   return new Map([...workers].map(([staffId, ids]) => [staffId, ids.size]));
 }
 
-/** Từ 5 ngày công mới tính KPI. Chính thức chưa nhập công tính một người. */
+/** Cộng mọi ngày đi làm, không có ngưỡng số công. Chính thức chưa nhập công tính một người. */
 export function calculateSalesKpi(board: ManualBoard, periodEnd: string) {
   const worked = new Map<number, number>();
   const entered = new Set<number>();
@@ -35,10 +35,10 @@ export function calculateSalesKpi(board: ManualBoard, periodEnd: string) {
     if (!period.recruiterId || !isPeriodInKpi(period, periodEnd)) continue;
     const sale = sales.get(period.recruiterId) ?? { workDays: 0, officialWorkers: new Set<number>(), officialEntered: new Map<number, number>() };
     const count = worked.get(period.id) ?? 0;
-    if ((period.employmentType === "seasonal" || period.employmentType === "probation") && count >= 5) sale.workDays += count;
+    if (period.employmentType === "seasonal" || period.employmentType === "probation") sale.workDays += count;
     if (period.employmentType === "official") {
       sale.officialWorkers.add(period.workerId);
-      if (entered.has(period.id)) sale.officialEntered.set(period.workerId, (sale.officialEntered.get(period.workerId) ?? 0) + (count >= 5 ? count : 0));
+      if (entered.has(period.id)) sale.officialEntered.set(period.workerId, (sale.officialEntered.get(period.workerId) ?? 0) + count);
     }
     sales.set(period.recruiterId, sale);
   }
@@ -49,8 +49,6 @@ export function calculateSalesKpi(board: ManualBoard, periodEnd: string) {
 export type WorkerKpi = {
   /** Phần đóng góp vào cột KPI. Cộng mọi NLĐ của một người phụ trách ra đúng cột KPI. */
   kpiValue: number;
-  /** Công của các đợt thời vụ, thử việc, chính thức có dưới 5 công. */
-  underThresholdDays: number;
   /** Công của đợt có loại hình không tính KPI. */
   otherTypeDays: number;
   /** Có đợt chính thức và chưa đợt chính thức nào nhập công, nên được tính 1. */
@@ -69,12 +67,11 @@ export function salesKpiByWorker(board: ManualBoard, staffId: number, periodEnd:
     const rows = board.rows.filter((row) => ids.has(row.period_id));
     const result: WorkerKpi = {
       kpiValue: calculateSalesKpi({ workers, rows }, periodEnd).reduce((sum, sale) => sum + sale.value, 0),
-      underThresholdDays: 0, otherTypeDays: 0, officialNotEntered: false,
+      otherTypeDays: 0, officialNotEntered: false,
     };
     for (const period of workers) {
-      const days = rows.filter((row) => row.period_id === period.id && !row.absent && Number(row.hours) > 0).length;
-      if (!["seasonal", "probation", "official"].includes(period.employmentType)) result.otherTypeDays += days;
-      else if (days < 5) result.underThresholdDays += days;
+      if (["seasonal", "probation", "official"].includes(period.employmentType)) continue;
+      result.otherTypeDays += rows.filter((row) => row.period_id === period.id && !row.absent && Number(row.hours) > 0).length;
     }
     const official = new Set(workers.filter((period) => period.employmentType === "official").map((period) => period.id));
     result.officialNotEntered = official.size > 0 && !rows.some((row) => official.has(row.period_id));
@@ -86,7 +83,6 @@ export function salesKpiByWorker(board: ManualBoard, staffId: number, periodEnd:
 export function workerKpiLabel(kpi: WorkerKpi): string {
   const notes: string[] = [];
   if (kpi.officialNotEntered) notes.push(kpi.kpiValue === 1 ? "chưa nhập công" : "gồm 1 chính thức chưa nhập công");
-  if (kpi.underThresholdDays) notes.push(kpi.kpiValue === 0 ? "dưới 5 công, chưa tính" : `${kpi.underThresholdDays} công ở đợt dưới 5 công, chưa tính`);
   if (kpi.otherTypeDays) notes.push(`${kpi.otherTypeDays} công thuộc loại hình không tính KPI`);
   return notes.length ? `${kpi.kpiValue} (${notes.join("; ")})` : String(kpi.kpiValue);
 }

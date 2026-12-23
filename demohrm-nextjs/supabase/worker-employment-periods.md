@@ -10,6 +10,6 @@ Nếu ngày vào và ngày nghỉ cũ bị đảo, migration dùng ngày sớm n
 
 Trong hồ sơ NLĐ, mở **Điều Phối & Công Việc → Đợt làm việc tính công** để thêm hoặc kết thúc một đợt riêng tại công ty khác. Chuyển hồ sơ sang Nghỉ việc sẽ kết thúc mọi đợt đang mở. Xóa hồ sơ sẽ xóa lịch sử công của NLĐ.
 
-KPI sale tính mỗi ngày có giờ làm là một công. Lao động chính thức chưa có dòng công trong kỳ được tính một người cho mỗi sale. Dòng nghỉ được xem là đã nhập công và tính 0. KPI nhập tay vẫn được lưu riêng.
+KPI sale tính mỗi ngày có giờ làm là một công. Lao động chính thức chưa có dòng công trong kỳ được tính một người cho mỗi sale. Dòng nghỉ được xem là đã nhập công và tính 0. Đợt chính thức đã nghỉ việc tính đến ngày cuối kỳ không được tính KPI, kể cả đã có công; thời vụ và thử việc đã nghỉ vẫn tính theo công. KPI nhập tay vẫn được lưu riêng.
 
 Lưu ý quyền truy cập theo mô hình hiện tại của dự án, khóa `anon` có thể đọc đợt và đọc/ghi bảng công qua Data API, đồng thời gọi hàm mở/kết thúc đợt. Cần rà soát quyền Data API trước khi dùng trên production.

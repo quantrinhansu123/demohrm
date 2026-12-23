@@ -1,7 +1,18 @@
-import type { ManualBoard } from "@/types/manual-timesheet";
+import type { ManualBoard, ManualWorker } from "@/types/manual-timesheet";
+import { RESIGNED_STATUS } from "@/lib/worker-status";
+
+/**
+ * Đợt chính thức đã nghỉ việc không tính KPI. Nghỉ sau ngày cuối kỳ thì kỳ đó vẫn tính,
+ * để KPI các tháng trước không đổi khi NLĐ nghỉ về sau.
+ */
+export function isPeriodInKpi(period: ManualWorker, periodEnd: string): boolean {
+  if (period.kpiExcluded) return false;
+  const resigned = period.status === RESIGNED_STATUS && (!period.endDate || period.endDate <= periodEnd);
+  return !(period.employmentType === "official" && resigned);
+}
 
 /** Từ 5 ngày công mới tính KPI. Chính thức chưa nhập công tính một người. */
-export function calculateSalesKpi(board: ManualBoard) {
+export function calculateSalesKpi(board: ManualBoard, periodEnd: string) {
   const worked = new Map<number, number>();
   const entered = new Set<number>();
   for (const entry of board.rows) {
@@ -10,7 +21,7 @@ export function calculateSalesKpi(board: ManualBoard) {
   }
   const sales = new Map<number, { workDays: number; officialWorkers: Set<number>; officialEntered: Map<number, number> }>();
   for (const period of board.workers) {
-    if (!period.recruiterId || period.kpiExcluded) continue;
+    if (!period.recruiterId || !isPeriodInKpi(period, periodEnd)) continue;
     const sale = sales.get(period.recruiterId) ?? { workDays: 0, officialWorkers: new Set<number>(), officialEntered: new Map<number, number>() };
     const count = worked.get(period.id) ?? 0;
     if ((period.employmentType === "seasonal" || period.employmentType === "probation") && count >= 5) sale.workDays += count;

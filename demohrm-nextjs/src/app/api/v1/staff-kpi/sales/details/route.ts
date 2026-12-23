@@ -2,6 +2,7 @@ import { getAuth } from "@/lib/server/authctx";
 import { apiError, json, searchParams } from "@/lib/server/http";
 import { loadManualTimesheetBoard } from "@/lib/server/manual-timesheet-board";
 import { timesheetPeriod } from "@/lib/timesheet-period";
+import { isPeriodInKpi } from "@/lib/sales-kpi";
 
 export async function GET(req: Request): Promise<Response> {
   try {
@@ -15,7 +16,7 @@ export async function GET(req: Request): Promise<Response> {
     const people = new Map<number, { workerId: number; name: string; company: string; houseGrade: string; workDays: number; offDays: number }>();
     const periodToWorker = new Map<number, number>();
     for (const worker of board.workers) {
-      if (worker.recruiterId !== staffId || worker.kpiExcluded) continue;
+      if (worker.recruiterId !== staffId || !isPeriodInKpi(worker, days[days.length - 1])) continue;
       periodToWorker.set(worker.id, worker.workerId);
       const current = people.get(worker.workerId);
       if (!current) people.set(worker.workerId, { workerId: worker.workerId, name: worker.name, company: worker.company, houseGrade: worker.houseGrade ?? "", workDays: 0, offDays: 0 });

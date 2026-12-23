@@ -16,14 +16,14 @@ test("KPI sale phân biệt đợt, ngày nghỉ và chính thức chưa nhập 
     { period_id: 3, work_date: "2026-11-28", hours: null, shift_type: "day" as const, absent: true },
     { period_id: 6, work_date: "2026-11-29", hours: 8, shift_type: "night" as const, absent: false },
   ];
-  assert.deepEqual(calculateSalesKpi({ workers, rows }), [{ staffId: 7, value: 1 }, { staffId: 8, value: 1 }]);
+  assert.deepEqual(calculateSalesKpi({ workers, rows }, "2026-12-25"), [{ staffId: 7, value: 1 }, { staffId: 8, value: 1 }]);
 });
 
 test("Thử việc tính ngày có công, bỏ KPI theo đợt không ảnh hưởng đợt khác", () => {
   const excluded = { ...period(1, 10, "official"), kpiExcluded: true };
   const probation = period(2, 11, "probation");
   const rows = [1,2].map((id) => ({ period_id: id, work_date: "2026-12-01", hours: 8, shift_type: "day" as const, absent: false }));
-  assert.deepEqual(calculateSalesKpi({ workers: [excluded, probation], rows }), [{ staffId: 7, value: 0 }]);
+  assert.deepEqual(calculateSalesKpi({ workers: [excluded, probation], rows }, "2026-12-25"), [{ staffId: 7, value: 0 }]);
 });
 
 test("Ngưỡng 5 công áp dụng cho từng đợt, kể cả chính thức đã nhập công", () => {
@@ -31,5 +31,21 @@ test("Ngưỡng 5 công áp dụng cho từng đợt, kể cả chính thức đ
   const rows = [1, 2, 3].flatMap((id) => Array.from({ length: id === 1 ? 4 : 5 }, (_, i) => ({
     period_id: id, work_date: `2026-12-0${i + 1}`, hours: 8, shift_type: "day" as const, absent: false,
   })));
-  assert.deepEqual(calculateSalesKpi({ workers, rows }), [{ staffId: 7, value: 11 }]);
+  assert.deepEqual(calculateSalesKpi({ workers, rows }, "2026-12-25"), [{ staffId: 7, value: 11 }]);
+});
+
+test("Chính thức đã nghỉ không tính KPI, thời vụ đã nghỉ và đợt chính thức còn làm vẫn tính", () => {
+  const resigned = (p: ManualWorker, endDate: string | null) => ({ ...p, status: "resigned", endDate });
+  const workers = [resigned(period(1, 1, "official"), "2026-12-10"), resigned(period(2, 2, "official"), null),
+    resigned(period(3, 3, "seasonal"), "2026-12-10"), resigned(period(4, 4, "official"), "2026-12-10"), period(5, 4, "official")];
+  const rows = [1, 3].flatMap((id) => Array.from({ length: 5 }, (_, i) => ({
+    period_id: id, work_date: `2026-12-0${i + 1}`, hours: 8, shift_type: "day" as const, absent: false,
+  })));
+  assert.deepEqual(calculateSalesKpi({ workers, rows }, "2026-12-25"), [{ staffId: 7, value: 6 }]);
+});
+
+test("Chính thức nghỉ sau ngày cuối kỳ vẫn tính KPI của kỳ đó", () => {
+  const worker = { ...period(1, 1, "official"), status: "resigned", endDate: "2026-12-26" };
+  assert.deepEqual(calculateSalesKpi({ workers: [worker], rows: [] }, "2026-12-25"), [{ staffId: 7, value: 1 }]);
+  assert.deepEqual(calculateSalesKpi({ workers: [worker], rows: [] }, "2027-01-25"), []);
 });

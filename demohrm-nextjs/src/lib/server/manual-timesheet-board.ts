@@ -13,6 +13,44 @@ type Period = { id: number; worker_id: number; company_id: number | null; recrui
   employment_type: string | null; start_date: string; end_date: string | null; lock_start: boolean; lock_end: boolean; kpi_excluded: boolean };
 type WorkerDateRecord = { id: number; current_company_id: number | null; recruiter_id: number | null; employment_type: string | null; start_work_date: string; resign_date: string | null };
 
+/** Chạy tối đa `size` lượt đọc cùng lúc. */
+async function inBatches<T>(items: T[], size: number, run: (item: T) => Promise<void>): Promise<void> {
+  for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(run));
+}
+function chunks(ids: number[]): number[][] {
+  return Array.from({ length: Math.ceil(ids.length / BATCH) }, (_, i) => ids.slice(i * BATCH, (i + 1) * BATCH));
+}
+
+async function loadCompanyNames(): Promise<Map<number, string>> {
+  const companies = new Map<number, string>();
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await getSupabase().from("companies").select("id,short_name").order("id").range(offset, offset + PAGE - 1);
+    if (error) boardError(error, "companies");
+    for (const row of data ?? []) companies.set(Number(row.id), String(row.short_name ?? ""));
+    if ((data?.length ?? 0) < PAGE) return companies;
+  }
+}
+
+/** Trang đầu trả về tổng số dòng, các trang sau đọc song song. */
+async function loadSavedRows(days: string[]): Promise<ManualEntry[]> {
+  const db = getSupabase();
+  const readPage = async (offset: number, withCount: boolean) => {
+    const { data, error, count } = await db.from("worker_period_timesheets")
+      .select("period_id,work_date,hours,shift_type,absent", withCount ? { count: "exact" } : undefined)
+      .gte("work_date", days[0]).lte("work_date", days[days.length - 1]).order("period_id").order("work_date").range(offset, offset + PAGE - 1);
+    if (error) boardError(error, "worker_period_timesheets");
+    return { rows: (data ?? []) as ManualEntry[], count: count ?? 0 };
+  };
+  const first = await readPage(0, true);
+  const pages: ManualEntry[][] = [first.rows];
+  const offsets: number[] = [];
+  for (let offset = PAGE; offset < first.count; offset += PAGE) offsets.push(offset);
+  await inBatches(offsets, 6, async (offset) => { pages[offset / PAGE] = (await readPage(offset, false)).rows; });
+  // Dòng được thêm trong lúc đọc: đọc tiếp cho đến khi hết.
+  while (pages[pages.length - 1].length === PAGE) pages.push((await readPage(pages.length * PAGE, false)).rows);
+  return pages.flat();
+}
+
 /** Maintain internal attendance references from the dates entered on the worker profile. */
 export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: string): Promise<number> {
   const db = getSupabase();
@@ -41,13 +79,13 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
 
   const periods: Period[] = [];
   const ids = workers.map((worker) => Number(worker.id));
-  for (let i = 0; i < ids.length; i += BATCH) {
+  await inBatches(chunks(ids), 4, async (batch) => {
     const { data, error } = await db.from("worker_employment_periods")
       .select("id,worker_id,company_id,recruiter_id,employment_type,start_date,end_date,lock_start,lock_end,kpi_excluded")
-      .in("worker_id", ids.slice(i, i + BATCH)).order("start_date", { ascending: false });
+      .in("worker_id", batch).order("start_date", { ascending: false });
     if (error) boardError(error, "worker_employment_periods");
     periods.push(...(data ?? []) as Period[]);
-  }
+  });
   const byWorker = new Map<number, Period[]>();
   for (const period of periods) byWorker.set(Number(period.worker_id), [...(byWorker.get(Number(period.worker_id)) ?? []), period]);
 
@@ -91,15 +129,9 @@ export async function ensureOpenPeriodsFromWorkerDates(days: string[], company: 
 }
 
 export async function loadManualTimesheetBoard(days: string[], company: string): Promise<ManualBoard> {
-  await ensureOpenPeriodsFromWorkerDates(days, company);
   const db = getSupabase();
-  const companies = new Map<number, string>();
-  for (let offset = 0; ; offset += PAGE) {
-    const { data, error } = await db.from("companies").select("id,short_name").order("id").range(offset, offset + PAGE - 1);
-    if (error) boardError(error, "companies");
-    for (const row of data ?? []) companies.set(Number(row.id), String(row.short_name ?? ""));
-    if ((data?.length ?? 0) < PAGE) break;
-  }
+  // Đợt làm việc phải đọc sau khi đồng bộ xong; tên công ty và công đã nhập thì đọc cùng lúc.
+  const [companies, savedRows] = await Promise.all([loadCompanyNames(), loadSavedRows(days), ensureOpenPeriodsFromWorkerDates(days, company)]);
   const companyIds = [...companies].filter(([, name]) => name === company).map(([id]) => id);
   if (company && !companyIds.length) return { workers: [], rows: [] };
   const periods: Period[] = [];
@@ -117,14 +149,6 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
     if (page.length < PAGE) break;
     cursor = Number(page[page.length - 1].id);
   }
-  const savedRows: ManualEntry[] = [];
-  for (let offset = 0; ; offset += PAGE) {
-    const { data, error } = await db.from("worker_period_timesheets").select("period_id,work_date,hours,shift_type,absent")
-      .gte("work_date", days[0]).lte("work_date", days[days.length - 1]).order("period_id").order("work_date").range(offset, offset + PAGE - 1);
-    if (error) boardError(error, "worker_period_timesheets");
-    savedRows.push(...(data ?? []) as ManualEntry[]);
-    if ((data?.length ?? 0) < PAGE) break;
-  }
   const savedIds = new Set(savedRows.map((row) => Number(row.period_id)));
   const known = new Set(periods.map((p) => Number(p.id)));
   const missing = [...savedIds].filter((id) => !known.has(id));
@@ -141,7 +165,6 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
   const names = new Map<number, string>();
   const periodIds = new Set(periods.map((period) => Number(period.id)));
   const rows = savedRows.filter((row) => periodIds.has(Number(row.period_id)));
-  const chunks = (ids: number[]) => Array.from({ length: Math.ceil(ids.length / BATCH) }, (_, i) => ids.slice(i * BATCH, (i + 1) * BATCH));
   const tasks: Array<() => Promise<void>> = [
     ...chunks([...new Set(periods.map((p) => Number(p.worker_id)))]).map((ids) => async () => {
       const { data, error } = await db.from("workers").select("id,full_name,status,staff_profile_id,house_grade_id").in("id", ids);
@@ -154,7 +177,7 @@ export async function loadManualTimesheetBoard(days: string[], company: string):
       for (const s of data ?? []) names.set(Number(s.id), String(s.full_name ?? ""));
     }),
   ];
-  for (let i = 0; i < tasks.length; i += 4) await Promise.all(tasks.slice(i, i + 4).map((task) => task()));
+  await inBatches(tasks, 4, (task) => task());
   const gradeIds = [...new Set([...people.values()].map((p) => p.house_grade_id).filter((id): id is number => id != null))];
   for (let i = 0; i < gradeIds.length; i += BATCH) {
     const { data, error } = await db.from("house_grades").select("id,code").in("id", gradeIds.slice(i, i + BATCH));

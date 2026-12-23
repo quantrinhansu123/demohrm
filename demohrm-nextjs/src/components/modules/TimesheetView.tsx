@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ApiError } from "@/lib/api";
@@ -13,8 +14,18 @@ import { StatusPill } from "@/components/ui/badge";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { QueryState } from "@/components/ui/query-state";
 import { cn } from "@/lib/utils";
-import { ManualTimesheetView } from "@/components/modules/ManualTimesheetView";
-import { StaffKpiView } from "@/components/modules/StaffKpiView";
+
+// Mỗi tab một file JS riêng, chỉ tải khi người dùng trỏ vào hoặc mở tab đó.
+const loadManual = () => import("@/components/modules/ManualTimesheetView").then((m) => m.ManualTimesheetView);
+const loadKpi = () => import("@/components/modules/StaffKpiView").then((m) => m.StaffKpiView);
+const TabLoading = () => <p className="p-6 text-[13px] text-slate-500">Đang mở màn hình...</p>;
+const ManualTimesheetView = dynamic(loadManual, { ssr: false, loading: TabLoading });
+const StaffKpiView = dynamic(loadKpi, { ssr: false, loading: TabLoading });
+function preloadTab(id: "attendance" | "manual" | "kpi") {
+  // Lỗi mạng khi tải trước được bỏ qua; lúc mở tab sẽ tải lại.
+  if (id === "manual") void loadManual().catch(() => undefined);
+  if (id === "kpi") void loadKpi().catch(() => undefined);
+}
 
 type CellTone = "ok" | "late" | "bad" | "open";
 
@@ -150,7 +161,7 @@ export function TimesheetView() {
   return <section className="flex h-full min-h-0 flex-col">
     <nav aria-label="Bảng công" className="flex gap-2 overflow-x-auto border-b bg-white px-3 py-2 sm:px-6">
       {([["attendance", "Bảng chấm công"], ["manual", "Nhập công theo công ty"], ["kpi", "KPI nhân viên"]] as const).map(([id, label]) =>
-        <button key={id} type="button" aria-pressed={tab === id} onClick={() => {
+        <button key={id} type="button" aria-pressed={tab === id} onPointerEnter={() => preloadTab(id)} onFocus={() => preloadTab(id)} onClick={() => {
           setTab(id);
           if (id !== "attendance") setVisited((previous) => ({ ...previous, [id]: true }));
         }}

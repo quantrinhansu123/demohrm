@@ -39,7 +39,8 @@ export function StaffKpiView({ active = true }: { active?: boolean }) {
   const [staff, setStaff] = useState<Staff[]>([]);
   const [sales, setSales] = useState<Map<number, number>>(new Map());
   const [officialKpi, setOfficialKpi] = useState<Map<number, number>>(new Map());
-  const [loading, setLoading] = useState(true);
+  // Tháng đang có dữ liệu trên màn hình. Mở lại tab thì giữ bảng cũ và cập nhật ngầm.
+  const [shownMonth, setShownMonth] = useState("");
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
   async function removeFromKpi() {
@@ -105,12 +106,13 @@ export function StaffKpiView({ active = true }: { active?: boolean }) {
         setSelected(new Set(selections.entries.map((e) => Number(e.staff_id))));
         setSales(new Map(values.sales.map((s) => [Number(s.staffId), Number(s.value)])));
         setOfficialKpi(new Map(values.sales.map((s) => [Number(s.staffId), Number(s.officialKpi ?? 0)])));
+        setShownMonth(month);
         setError("");
       } catch (e) {
         if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Không tải được KPI.");
-      } finally { if (!controller.signal.aborted) setLoading(false); }
+      }
     }
-    setLoading(true);
+    setError("");
     void load();
     return () => controller.abort();
   }, [month, active, version]);
@@ -131,9 +133,9 @@ export function StaffKpiView({ active = true }: { active?: boolean }) {
       <div className="w-40"><MonthYearPicker value={month} onChange={(value) => value && setMonth(value)} variant="filter" /></div></div>
       {access.canManageAccounts && <Button className="h-10 cursor-pointer rounded-xl bg-[#0052cc] px-4 text-white hover:bg-blue-700" onClick={() => { setQuery(""); setChecked(new Set()); setRemoveError(""); setAdding(true); }}><Plus size={16} /> Thêm mới</Button>}</div>} />
     <div className="min-h-0 flex-1 overflow-auto p-5">
-      {loading && <p>Đang tải KPI...</p>}
+      {shownMonth !== month && !error && <p>Đang tải KPI...</p>}
       {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-700">{error}</p>}
-      {!loading && !error && <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+      {shownMonth === month && <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="w-full min-w-[480px] text-left text-[13px]">
           <thead className="bg-[#0052cc] text-white"><tr>{["STT", "Mã nhân viên", "Họ và tên", "Chức danh", "KPI", "KPI NLĐ chính thức", ...(access.canManageAccounts ? ["Thao tác"] : [])].map((label) => <th key={label} className="px-3 py-3">{label}</th>)}</tr></thead>
           <tbody>{rows.map((person, index) => <tr key={person.id} className="border-b border-slate-100 even:bg-slate-50">

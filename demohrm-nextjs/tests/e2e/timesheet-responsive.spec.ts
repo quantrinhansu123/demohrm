@@ -5,7 +5,7 @@ import { signIn, waitWorkspace } from "./helpers";
 type Post = { action?: string; employmentType?: string; entries?: Array<Record<string, unknown>> };
 
 /** Mở tab nhập công với API giả lập. Thao tác KPI / loại lao động chỉ trả lời khi gọi release(). */
-async function openManual(page: Page, options: { fail?: boolean } = {}) {
+async function openManual(page: Page, options: { fail?: boolean; workedDays?: number } = {}) {
   const posts: Post[] = [];
   const waiting: Array<() => void> = [];
   await page.clock.setFixedTime(new Date("2026-12-16T03:00:00Z"));
@@ -13,8 +13,8 @@ async function openManual(page: Page, options: { fail?: boolean } = {}) {
     recruiterId: 20, status: "working", employmentType: "seasonal", startDate: "2026-12-01", endDate: null, lockStart: false, lockEnd: false, kpiExcluded: false }));
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/manual-timesheets/board")) return route.fulfill({ json: { workers, rows: [
-      { period_id: 1, work_date: "2026-12-01", hours: 8, shift_type: "day", absent: false }] } });
+    if (path.endsWith("/manual-timesheets/board")) return route.fulfill({ json: { workers, rows: Array.from({ length: options.workedDays ?? 1 }, (_, i) => (
+      { period_id: 1, work_date: `2026-12-0${i + 1}`, hours: 8, shift_type: "day", absent: false })) } });
     if (path.includes("/manual-timesheets/periods/")) {
       const body = route.request().postDataJSON() as Post;
       posts.push(body);
@@ -101,6 +101,19 @@ test("ô không tính KPI chuyển xám đậm, bỏ tích rồi tích lại đ�
     if (excluded) await expect(cell).toHaveClass(/bg-slate-600/);
     else await expect(cell).not.toHaveClass(/bg-slate-600/);
   }
+});
+
+test("NLĐ từ 5 công trở lên vẫn tích, bỏ tích và tích lại được Không tính KPI", async ({ page }) => {
+  const { posts, release } = await openManual(page, { workedDays: 6 });
+  const box = page.getByLabel("Không tính KPI NLĐ thử 1");
+  await expect(page.getByRole("row").filter({ hasText: "NLĐ thử 1" }).getByRole("cell", { name: "8N", exact: true })).toHaveCount(6);
+  for (const excluded of [true, false, true]) {
+    await expect(box).toBeEnabled();
+    await box.click();
+    await release();
+    await expect(box).toBeChecked({ checked: excluded });
+  }
+  await expect.poll(() => posts.map((p) => p.action)).toEqual(["exclude_kpi", "include_kpi", "exclude_kpi"]);
 });
 
 test("bảng KPI nhân viên có dòng tổng của các dòng đang hiện", async ({ page }) => {

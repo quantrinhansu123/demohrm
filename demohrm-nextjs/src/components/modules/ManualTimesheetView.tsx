@@ -120,9 +120,8 @@ const TimesheetRow = memo(function TimesheetRow({ worker, index, days, entries, 
       <td className={`border px-3 py-2 ${worker.kpiExcluded ? "bg-slate-600 text-white" : ""}`}>
         <label className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium">
           <input type="checkbox" aria-label={`Không tính KPI ${worker.name}`} checked={!!worker.kpiExcluded}
-            className={`h-4 w-4 cursor-pointer rounded disabled:cursor-not-allowed disabled:opacity-40 ${worker.kpiExcluded ? "accent-white" : "accent-[#0052cc]"}`}
-            disabled={!worker.kpiExcluded && totals.working >= 5}
-            title={worker.kpiExcluded ? "Đang không tính KPI. Bỏ tích để tính lại" : "Chỉ được bỏ tính KPI khi dưới 5 ngày công"}
+            className={`h-4 w-4 cursor-pointer rounded ${worker.kpiExcluded ? "accent-white" : "accent-[#0052cc]"}`}
+            title={worker.kpiExcluded ? "Đang không tính KPI. Bỏ tích để tính lại" : "Tích để không tính KPI cho đợt làm việc này"}
             onChange={(e) => onChoice(worker, { kpiExcluded: e.target.checked })} />
           {worker.kpiExcluded && "Không tính"}
         </label>

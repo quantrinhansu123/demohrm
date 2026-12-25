@@ -33,17 +33,14 @@ end $$;
 
 create or replace function trangway.manage_timesheet_period(p_id bigint, p_action text, p_from date, p_to date, p_type text default null)
 returns jsonb language plpgsql security invoker set search_path = pg_catalog, trangway as $$
-declare p trangway.worker_employment_periods%rowtype; total integer;
+declare p trangway.worker_employment_periods%rowtype;
 begin
-  -- Cùng khóa bảng với thao tác nhập công để kiểm tra ngưỡng ổn định.
+  -- Cùng khóa bảng với thao tác nhập công để hai thao tác không chạy chồng nhau.
   lock table trangway.worker_period_timesheets in share row exclusive mode;
   select * into p from trangway.worker_employment_periods where id = p_id for update;
   if not found then raise exception 'Không tìm thấy đợt làm việc'; end if;
   if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 32 then raise exception 'Kỳ công không hợp lệ'; end if;
   if p_action = 'exclude_kpi' then
-    select count(*) into total from trangway.worker_period_timesheets
-      where period_id = p_id and work_date between p_from and p_to and not absent and hours > 0;
-    if total >= 5 then raise exception 'Từ 5 công trở lên không được chọn Không tính KPI'; end if;
     update trangway.worker_employment_periods set kpi_excluded = true where id = p_id;
   elsif p_action = 'include_kpi' then
     update trangway.worker_employment_periods set kpi_excluded = false where id = p_id;

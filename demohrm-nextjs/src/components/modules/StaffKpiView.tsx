@@ -146,6 +146,12 @@ export function StaffKpiView({ active = true }: { active?: boolean }) {
             {access.canManageAccounts && <td className="px-3 py-2"><Button size="icon-xs" variant="outline" className="text-rose-600 hover:bg-rose-50"
               aria-label={`Xóa khỏi KPI ${person.full_name}`} title="Xóa khỏi KPI tháng" onClick={() => { setRemoveError(""); setRemoving(person); }}><Trash2 size={15} /></Button></td>}
           </tr>)}</tbody>
+          {rows.length > 0 && <tfoot className="border-t-2 border-[#b9d3f4] bg-[#eaf2ff] font-bold"><tr>
+            <td colSpan={4} className="px-3 py-3">Tổng</td>
+            <td className="px-3 py-3 text-[#0052cc]">{format.format(rows.reduce((sum, person) => sum + (sales.get(person.id) ?? 0), 0))}</td>
+            <td className="px-3 py-3 text-[#0052cc]">{format.format(rows.reduce((sum, person) => sum + (officialKpi.get(person.id) ?? 0), 0))}</td>
+            {access.canManageAccounts && <td />}
+          </tr></tfoot>}
         </table>
         {!rows.length && <p className="p-6 text-center text-slate-500">Chưa có KPI trong tháng này.</p>}
       </div>}

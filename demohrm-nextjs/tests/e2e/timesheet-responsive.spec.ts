@@ -89,3 +89,34 @@ test("sửa công, nhập nghỉ theo ngày và xóa bảng công tháng cập n
   await expect(row.getByRole("cell", { name: /^(8N|7\.5N|X)$/ })).toHaveCount(0);
   expect(posts.at(-1)?.entries?.map((e) => e.work_date)).toEqual(["2026-12-01", "2026-12-02", "2026-12-03"]);
 });
+
+test("ô không tính KPI chuyển xám đậm, bỏ tích rồi tích lại được", async ({ page }) => {
+  const { release, box } = await openManual(page);
+  const cell = page.getByRole("cell").filter({ has: box });
+  for (const excluded of [true, false, true]) {
+    await box.click();
+    await release();
+    await expect(box).toBeChecked({ checked: excluded });
+    await expect(cell).toHaveText(excluded ? "Không tính" : "");
+    if (excluded) await expect(cell).toHaveClass(/bg-slate-600/);
+    else await expect(cell).not.toHaveClass(/bg-slate-600/);
+  }
+});
+
+test("bảng KPI nhân viên có dòng tổng của các dòng đang hiện", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-16T03:00:00Z"));
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/staff-kpi/sales")) return route.fulfill({ json: { sales: [
+      { staffId: 1, value: 1200, officialKpi: 2 }, { staffId: 2, value: 34, officialKpi: 1 }, { staffId: 3, value: 500, officialKpi: 9 }] } });
+    if (path.endsWith("/staff-kpi")) return route.fulfill({ json: { entries: [{ staff_id: 1 }, { staff_id: 2 }], excluded: [] } });
+    if (path.endsWith("/staff")) return route.fulfill({ json: [1, 2, 3].map((id) => ({ id, code: `NV-T0${id}`, full_name: `Nhân viên thử ${id}`, title: "Sale", status: "active" })) });
+    return route.fulfill({ json: [] });
+  });
+  await signIn(page, "director");
+  await page.goto("/");
+  await waitWorkspace(page);
+  await page.getByRole("button", { name: "Bảng công", exact: true }).click();
+  await page.getByRole("button", { name: "KPI nhân viên" }).click();
+  await expect(page.locator("tfoot td")).toHaveText(["Tổng", "1.234", "3", ""]);
+});

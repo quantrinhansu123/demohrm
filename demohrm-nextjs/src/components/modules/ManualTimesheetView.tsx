@@ -117,11 +117,15 @@ const TimesheetRow = memo(function TimesheetRow({ worker, index, days, entries, 
       </div>
     </td>
     {canManage && <>
-      <td className="border px-3 py-2">
-        <input type="checkbox" aria-label={`Không tính KPI ${worker.name}`} checked={!!worker.kpiExcluded}
-          className="h-4 w-4 cursor-pointer rounded accent-[#0052cc] disabled:cursor-not-allowed disabled:opacity-40"
-          disabled={!worker.kpiExcluded && totals.working >= 5} title="Chỉ được bỏ tính KPI khi dưới 5 ngày công"
-          onChange={(e) => onChoice(worker, { kpiExcluded: e.target.checked })} />
+      <td className={`border px-3 py-2 ${worker.kpiExcluded ? "bg-slate-600 text-white" : ""}`}>
+        <label className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium">
+          <input type="checkbox" aria-label={`Không tính KPI ${worker.name}`} checked={!!worker.kpiExcluded}
+            className={`h-4 w-4 cursor-pointer rounded disabled:cursor-not-allowed disabled:opacity-40 ${worker.kpiExcluded ? "accent-white" : "accent-[#0052cc]"}`}
+            disabled={!worker.kpiExcluded && totals.working >= 5}
+            title={worker.kpiExcluded ? "Đang không tính KPI. Bỏ tích để tính lại" : "Chỉ được bỏ tính KPI khi dưới 5 ngày công"}
+            onChange={(e) => onChoice(worker, { kpiExcluded: e.target.checked })} />
+          {worker.kpiExcluded && "Không tính"}
+        </label>
       </td>
       <td className="border px-3 py-2">
         <select className={`cursor-pointer rounded-lg border px-2 py-1 font-medium ${typeStyles[worker.employmentType] ?? "border-emerald-200 bg-emerald-50 text-emerald-700"}`} aria-label={`Loại lao động ${worker.name}`} value={worker.employmentType} onChange={(e) => onChoice(worker, { employmentType: e.target.value })}>

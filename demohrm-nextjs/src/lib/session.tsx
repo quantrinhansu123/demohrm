@@ -45,6 +45,7 @@ const EMPTY_ACCESS: Access = {
   canEditCompanies: false,
   canEditStaff: false,
   canManageBlacklist: false,
+  canExcludeKpi: false,
 };
 
 const SessionContext = createContext<SessionState | null>(null);

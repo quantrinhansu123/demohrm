@@ -108,3 +108,15 @@ test("Chi tiết giữ NLĐ bị tích Không tính KPI, tính 0 và tổng vẫ
   assert.deepEqual(calculateSalesKpi({ workers, rows }, "2026-12-25"), [{ staffId: 7, value: 4 }]);
   assert.equal([...details.values()].reduce((sum, periods) => sum + workerKpiValue(periods), 0), 4);
 });
+
+test("Tích Không tính KPI trừ cả công lẫn số NLĐ chính thức, bỏ tích thì cộng lại", () => {
+  const workers = [period(1, 1, "seasonal"), period(2, 2, "official"), period(3, 3, "official"), period(4, 4, "seasonal")];
+  const rows = [1, 2, 4].flatMap((id) => Array.from({ length: 3 }, (_, i) => ({
+    period_id: id, work_date: `2026-12-0${i + 1}`, hours: 8, shift_type: "day" as const, absent: false,
+  })));
+  const excluded = workers.map((p) => p.id < 4 ? { ...p, kpiExcluded: true } : p);
+  assert.deepEqual(calculateSalesKpi({ workers, rows }, "2026-12-25"), [{ staffId: 7, value: 9 }]);
+  assert.deepEqual([...countOfficialWorkers({ workers, rows }, "2026-12-25")], [[7, 1]]);
+  assert.deepEqual(calculateSalesKpi({ workers: excluded, rows }, "2026-12-25"), [{ staffId: 7, value: 3 }]);
+  assert.deepEqual([...countOfficialWorkers({ workers: excluded, rows }, "2026-12-25")], []);
+});

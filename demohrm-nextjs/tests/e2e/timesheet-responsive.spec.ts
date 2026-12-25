@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { signIn, waitWorkspace } from "./helpers";
+import { sessionFor, signIn, waitWorkspace } from "./helpers";
+import type { Role } from "./helpers";
 
 type Post = { action?: string; employmentType?: string; entries?: Array<Record<string, unknown>> };
 
 /** Mở tab nhập công với API giả lập. Thao tác KPI / loại lao động chỉ trả lời khi gọi release(). */
-async function openManual(page: Page, options: { fail?: boolean; workedDays?: number } = {}) {
+async function openManual(page: Page, options: { fail?: boolean; workedDays?: number; role?: Role } = {}) {
   const posts: Post[] = [];
   const waiting: Array<() => void> = [];
   await page.clock.setFixedTime(new Date("2026-12-16T03:00:00Z"));
@@ -28,7 +29,7 @@ async function openManual(page: Page, options: { fail?: boolean; workedDays?: nu
     }
     return route.fulfill({ json: [] });
   });
-  await signIn(page, "director");
+  await signIn(page, options.role ?? "director");
   await page.goto("/");
   await waitWorkspace(page);
   await page.getByRole("button", { name: "Bảng công", exact: true }).click();
@@ -135,7 +136,7 @@ test("bảng KPI nhân viên có dòng tổng của các dòng đang hiện", as
 });
 
 /** Mở cửa sổ chi tiết KPI với API giả lập: A một đợt, B hai đợt mới tích một, C đang bị tích. */
-async function openKpiDetails(page: Page, role: "director" | "admin", failOn?: string) {
+async function openKpiDetails(page: Page, role: Role, failOn?: string) {
   const excluded = new Map([[1, false], [2, true], [3, false], [4, true]]);
   const days = new Map([[1, 6], [2, 2], [3, 3], [4, 4]]);
   const posts: string[] = [];
@@ -209,8 +210,45 @@ test("lưu Không tính KPI lỗi giữa chừng thì chỉ giữ đợt đã l�
   await expect(box("NLĐ B")).toBeEnabled();
 });
 
-test("HCNS thấy trạng thái Không tính KPI ở cửa sổ chi tiết nhưng không bấm được", async ({ page }) => {
-  const { box } = await openKpiDetails(page, "admin");
+test("HCNS tích và bỏ tích được Không tính KPI ở cửa sổ chi tiết", async ({ page }) => {
+  const { posts, box, total, kpiColumn } = await openKpiDetails(page, "admin");
+  await box("NLĐ C").click();
+  await expect(box("NLĐ C")).not.toBeChecked();
+  await expect(total).toHaveText("13");
+  await expect(kpiColumn).toHaveText("13");
+  await box("NLĐ A").click();
+  await expect(kpiColumn).toHaveText("7");
+  expect(posts).toEqual(["4:include_kpi", "1:exclude_kpi"]);
+});
+
+test("người không có quyền thấy trạng thái Không tính KPI nhưng không bấm được", async ({ page }) => {
+  const { box } = await openKpiDetails(page, "recruiter");
   await expect(box("NLĐ C")).toBeChecked();
   for (const name of ["NLĐ A", "NLĐ B", "NLĐ C"]) await expect(box(name)).toBeDisabled();
+});
+
+test("HCNS thấy cột Không tính KPI ở màn nhập công, không thấy cột Loại lao động", async ({ page }) => {
+  const { posts, release, box } = await openManual(page, { role: "admin" });
+  await expect(page.getByRole("columnheader", { name: "Loại lao động" })).toHaveCount(0);
+  await expect(page.getByLabel(/^Loại lao động NLĐ/)).toHaveCount(0);
+  const table = page.locator("details table").first();
+  expect(await table.locator("tbody tr").first().locator("td").count()).toBe(await table.locator("thead th").count());
+  await box.click();
+  await expect(box).toBeChecked();
+  await release();
+  await expect.poll(() => posts.map((post) => post.action)).toEqual(["exclude_kpi"]);
+});
+
+test("server cho HCNS đổi Không tính KPI, chặn đánh dấu nghỉ và đổi loại", async ({ request }) => {
+  // id 0 không hợp lệ: qua bước quyền thì trả 400 và không ghi gì vào CSDL.
+  const status = async (role: Role, action: string) => (await request.post("/api/v1/manual-timesheets/periods/0", {
+    headers: { Authorization: `Bearer ${sessionFor(role).token}` }, data: { action, month: "2026-12" } })).status();
+  for (const role of ["director", "deputy_director", "admin"] as const) {
+    for (const action of ["exclude_kpi", "include_kpi"]) expect(await status(role, action)).toBe(400);
+  }
+  for (const action of ["resign", "type"]) {
+    expect(await status("director", action)).toBe(400);
+    expect(await status("admin", action)).toBe(403);
+  }
+  for (const role of ["tech", "accountant", "team_lead", "recruiter", "coordinator"] as const) expect(await status(role, "exclude_kpi")).toBe(403);
 });

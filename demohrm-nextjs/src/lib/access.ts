@@ -30,6 +30,8 @@ export interface Access {
   canEditStaff: boolean;
   /** Ban lãnh đạo / HCNS / Quản lý: thêm·sửa blacklist (ai cũng xem) */
   canManageBlacklist: boolean;
+  /** GD / PGĐ / HCNS: tích hoặc bỏ "Không tính KPI" */
+  canExcludeKpi: boolean;
 }
 
 const ELEVATED: readonly string[] = ["director", "deputy_director", "tech"];
@@ -48,6 +50,7 @@ const WORKER_STATUS_EDIT: readonly string[] = ["admin", "recruiter", "coordinato
 const WORKER_CREATE: readonly string[] = [...ELEVATED, "admin", "recruiter", "coordinator"];
 const WORKER_PORTRAIT: readonly string[] = [...ELEVATED, "admin", "recruiter", "coordinator"];
 const BLACKLIST_WRITE: readonly string[] = [...ELEVATED, "admin", "team_lead"];
+const KPI_EXCLUDE: readonly string[] = ["director", "deputy_director", "admin"];
 
 export function accessFor(role: string): Access {
   return {
@@ -71,6 +74,7 @@ export function accessFor(role: string): Access {
     canEditCompanies: ELEVATED.includes(role),
     canEditStaff: ELEVATED.includes(role),
     canManageBlacklist: BLACKLIST_WRITE.includes(role),
+    canExcludeKpi: KPI_EXCLUDE.includes(role),
   };
 }
 

@@ -23,8 +23,7 @@ function payrollMonth(date: string) {
 }
 
 export function StaffKpiView({ active = true }: { active?: boolean }) {
-  const { staff: user, access } = useSession();
-  const canExcludeKpi = user?.role === "director" || user?.role === "deputy_director";
+  const { access } = useSession();
   const [removing, setRemoving] = useState<Staff | null>(null);
   const [detailStaff, setDetailStaff] = useState<Staff | null>(null);
   const [workerDetails, setWorkerDetails] = useState<WorkerKpiDetail[]>([]);
@@ -225,7 +224,7 @@ export function StaffKpiView({ active = true }: { active?: boolean }) {
             const excluded = worker.periods.length > 0 && worker.periods.every((period) => period.excluded);
             return <tr key={worker.workerId} className="border-t border-slate-100"><td className="px-3 py-2.5 font-medium">{worker.name}</td><td className="px-3 py-2.5">{worker.company || "—"}</td>
               <KpiExcludeCell name={worker.name} excluded={excluded} mixed={!excluded && worker.periods.some((period) => period.excluded)}
-                disabled={!canExcludeKpi || savingWorkers.has(worker.workerId)} title={canExcludeKpi ? undefined : "Chỉ giám đốc và phó giám đốc được thay đổi"}
+                disabled={!access.canExcludeKpi || savingWorkers.has(worker.workerId)} title={access.canExcludeKpi ? undefined : "Chỉ giám đốc, phó giám đốc và HCNS được thay đổi"}
                 onChange={(value) => void excludeWorker(worker, value)} />
               <td className="px-3 py-2.5">{worker.houseGrade || "—"}</td><td className="px-3 py-2.5">{worker.workDays}</td><td className="px-3 py-2.5">{worker.offDays}</td><td className="px-3 py-2.5">{workerKpiLabel(worker.periods)}</td></tr>;
           })}</tbody>

@@ -33,6 +33,10 @@ export const ROLE = {
   workerPortrait: [...ELEVATED, "admin", "recruiter", "coordinator"],
   /** HCNS + Nhân viên/CTV: sửa trạng thái / chốt / tái tuyển (ops patch, không full edit). */
   workerStatusEdit: ["admin", "recruiter", "coordinator"],
+  /** Đánh dấu nghỉ, đổi loại đợt làm việc: chỉ giám đốc và phó giám đốc. */
+  periodManage: ["director", "deputy_director"],
+  /** Tích hoặc bỏ "Không tính KPI" của đợt làm việc: thêm HCNS. */
+  periodKpiExclude: ["director", "deputy_director", "admin"],
   /** Sửa/tạo đơn hàng: chỉ Ban lãnh đạo + Kỹ thuật (HCNS không được) */
   orderWrite: [...ELEVATED],
   /** Sửa/tạo công ty: chỉ Ban lãnh đạo + Kỹ thuật (HCNS không được) */

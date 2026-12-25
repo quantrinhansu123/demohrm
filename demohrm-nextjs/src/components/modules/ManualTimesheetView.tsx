@@ -95,10 +95,10 @@ const typeStyles: Record<string, string> = {
 };
 
 type RowProps = {
-  worker: Worker; index: number; days: string[]; entries: WorkerEntries; canManage: boolean; canEdit: boolean;
+  worker: Worker; index: number; days: string[]; entries: WorkerEntries; canManage: boolean; canExcludeKpi: boolean; canEdit: boolean;
   onChoice: (worker: Worker, change: Partial<Choice>) => void; onEdit: (editor: Editor) => void; onDelete: (worker: Worker) => void;
 };
-const TimesheetRow = memo(function TimesheetRow({ worker, index, days, entries, canManage, canEdit, onChoice, onEdit, onDelete }: RowProps) {
+const TimesheetRow = memo(function TimesheetRow({ worker, index, days, entries, canManage, canExcludeKpi, canEdit, onChoice, onEdit, onDelete }: RowProps) {
   const totals = { working: 0, absent: 0 };
   for (const date of days) {
     const entry = entries.get(date);
@@ -117,14 +117,12 @@ const TimesheetRow = memo(function TimesheetRow({ worker, index, days, entries, 
         {worker.endDate ? ` – ${dateLabel(worker.endDate)}` : ""}
       </div>
     </td>
-    {canManage && <>
-      <KpiExcludeCell name={worker.name} excluded={!!worker.kpiExcluded} onChange={(kpiExcluded) => onChoice(worker, { kpiExcluded })} />
-      <td className="border px-3 py-2">
-        <select className={`cursor-pointer rounded-lg border px-2 py-1 font-medium ${typeStyles[worker.employmentType] ?? "border-emerald-200 bg-emerald-50 text-emerald-700"}`} aria-label={`Loại lao động ${worker.name}`} value={worker.employmentType} onChange={(e) => onChoice(worker, { employmentType: e.target.value })}>
-          <option value="seasonal">Thời vụ</option><option value="official">Chính thức</option><option value="probation">Thử việc</option>
-        </select>
-      </td>
-    </>}
+    {canExcludeKpi && <KpiExcludeCell name={worker.name} excluded={!!worker.kpiExcluded} onChange={(kpiExcluded) => onChoice(worker, { kpiExcluded })} />}
+    {canManage && <td className="border px-3 py-2">
+      <select className={`cursor-pointer rounded-lg border px-2 py-1 font-medium ${typeStyles[worker.employmentType] ?? "border-emerald-200 bg-emerald-50 text-emerald-700"}`} aria-label={`Loại lao động ${worker.name}`} value={worker.employmentType} onChange={(e) => onChoice(worker, { employmentType: e.target.value })}>
+        <option value="seasonal">Thời vụ</option><option value="official">Chính thức</option><option value="probation">Thử việc</option>
+      </select>
+    </td>}
     <td className="border px-3 font-semibold text-[#0052cc]">{totals.working}</td>
     <td className="border px-3 font-semibold text-amber-700">{totals.absent}</td>
     <td className="border px-3">{worker.recruiter || "—"}</td>
@@ -464,13 +462,14 @@ export function ManualTimesheetView({ active = true }: { active?: boolean }) {
             <thead><tr className="bg-[#0052cc] text-white">
               <th className="sticky left-0 z-20 box-border w-12 min-w-12 max-w-12 border bg-[#0052cc] px-1 py-2">STT</th>
               <th className="sticky left-12 z-20 box-border w-[180px] min-w-[180px] max-w-[180px] border bg-[#0052cc] px-3 py-2 text-left shadow-[3px_0_4px_-3px_#64748b]">HỌ VÀ TÊN</th>
-              {canManage && <><th className="whitespace-nowrap border px-3">Không tính KPI</th><th className="whitespace-nowrap border px-3">Loại lao động</th></>}
+              {access.canExcludeKpi && <th className="whitespace-nowrap border px-3">Không tính KPI</th>}
+              {canManage && <th className="whitespace-nowrap border px-3">Loại lao động</th>}
               <th className="border px-3">SL ngày đi làm</th><th className="border px-3">SL ngày nghỉ</th><th className="border px-3">SALE</th>
               {days.map((date) => <th key={date} className="border px-1"><button type="button" disabled={!canEdit} title={dateLabel(date)} onClick={() => openEditor({ date, company: name })} className="min-w-8 cursor-pointer py-2 underline-offset-2 hover:underline disabled:cursor-not-allowed">{Number(date.slice(-2))}</button></th>)}
               <th className="sticky right-0 border bg-[#0052cc] px-3">Thao tác</th>
             </tr></thead>
             <tbody>{people.map((worker, index) => <TimesheetRow key={worker.id} worker={worker} index={index} days={days}
-              entries={entries.get(worker.id) ?? NO_ENTRIES} canManage={canManage} canEdit={canEditPeriod(worker)}
+              entries={entries.get(worker.id) ?? NO_ENTRIES} canManage={canManage} canExcludeKpi={access.canExcludeKpi} canEdit={canEditPeriod(worker)}
               onChoice={changePeriod} onEdit={openEditor} onDelete={askDelete} />)}</tbody>
           </table>
         </div>

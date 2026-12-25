@@ -133,3 +133,84 @@ test("bảng KPI nhân viên có dòng tổng của các dòng đang hiện", as
   await page.getByRole("button", { name: "KPI nhân viên" }).click();
   await expect(page.locator("tfoot td")).toHaveText(["Tổng", "1.234", "3", ""]);
 });
+
+/** Mở cửa sổ chi tiết KPI với API giả lập: A một đợt, B hai đợt mới tích một, C đang bị tích. */
+async function openKpiDetails(page: Page, role: "director" | "admin", failOn?: string) {
+  const excluded = new Map([[1, false], [2, true], [3, false], [4, true]]);
+  const days = new Map([[1, 6], [2, 2], [3, 3], [4, 4]]);
+  const posts: string[] = [];
+  await page.clock.setFixedTime(new Date("2026-12-16T03:00:00Z"));
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const value = () => [...days].reduce((sum, [id, count]) => sum + (excluded.get(id) ? 0 : count), 0);
+    if (path.includes("/manual-timesheets/periods/")) {
+      const id = Number(path.split("/").at(-1));
+      const { action } = route.request().postDataJSON() as Post;
+      posts.push(`${id}:${action}`);
+      if (`${id}:${action}` === failOn) return route.fulfill({ status: 400, json: { message: "Lỗi giả lập" } });
+      excluded.set(id, action === "exclude_kpi");
+      return route.fulfill({ json: { endDate: null, kpiExcluded: excluded.get(id) } });
+    }
+    if (path.endsWith("/staff-kpi/sales/details")) {
+      const worker = (workerId: number, name: string, ids: number[]) => ({ workerId, name, company: "AMO", houseGrade: "A1", offDays: 0,
+        workDays: ids.reduce((sum, id) => sum + (days.get(id) ?? 0), 0),
+        periods: ids.map((id) => ({ id, employmentType: "seasonal", days: days.get(id), entered: true, excluded: excluded.get(id) })) });
+      return route.fulfill({ json: { workers: [worker(1, "NLĐ A", [1]), worker(2, "NLĐ B", [2, 3]), worker(3, "NLĐ C", [4])] } });
+    }
+    if (path.endsWith("/staff-kpi/sales")) return route.fulfill({ json: { sales: [{ staffId: 1, value: value(), officialKpi: 0 }] } });
+    if (path.endsWith("/staff-kpi")) return route.fulfill({ json: { entries: [{ staff_id: 1 }], excluded: [] } });
+    if (path.endsWith("/staff")) return route.fulfill({ json: [{ id: 1, code: "NV-T01", full_name: "Nhân viên thử", title: "Sale", status: "active" }] });
+    return route.fulfill({ json: [] });
+  });
+  await signIn(page, role);
+  await page.goto("/");
+  await waitWorkspace(page);
+  await page.getByRole("button", { name: "Bảng công", exact: true }).click();
+  await page.getByRole("button", { name: "KPI nhân viên" }).click();
+  await page.getByRole("button", { name: "Nhân viên thử", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const kpiColumn = page.locator("section table").first().locator("tbody td").nth(4);
+  return { posts, dialog, box: (name: string) => dialog.getByLabel(`Không tính KPI ${name}`), total: dialog.locator("tfoot td").last(), kpiColumn };
+}
+
+test("cửa sổ chi tiết KPI tích và bỏ tích Không tính KPI, bảng KPI đổi theo", async ({ page }) => {
+  const { posts, dialog, box, total, kpiColumn } = await openKpiDetails(page, "director");
+  await expect(dialog.locator("thead th").nth(2)).toHaveText("Không tính KPI");
+  await expect(dialog.locator("thead th").nth(3)).toHaveText("Cấp nhà");
+  await expect(total).toHaveText("9");
+  await expect(box("NLĐ C")).toBeChecked();
+  await expect(dialog.getByRole("row").filter({ hasText: "NLĐ C" }).getByRole("cell").nth(2)).toHaveClass(/bg-slate-600/);
+  await expect(dialog.getByRole("row").filter({ hasText: "NLĐ C" }).getByRole("cell").last()).toHaveText("0 (không tính)");
+  expect(await box("NLĐ B").evaluate((el: HTMLInputElement) => el.indeterminate)).toBe(true);
+  await box("NLĐ A").click();
+  await expect(total).toHaveText("3");
+  await expect(kpiColumn).toHaveText("3");
+  await box("NLĐ B").click();
+  await expect(box("NLĐ B")).toBeChecked();
+  await expect(kpiColumn).toHaveText("0");
+  await box("NLĐ B").click();
+  await expect(box("NLĐ B")).not.toBeChecked();
+  await expect(kpiColumn).toHaveText("5");
+  await box("NLĐ C").click();
+  await expect(total).toHaveText("9");
+  await expect(kpiColumn).toHaveText("9");
+  expect(posts).toEqual(["1:exclude_kpi", "3:exclude_kpi", "2:include_kpi", "3:include_kpi", "4:include_kpi"]);
+});
+
+test("lưu Không tính KPI lỗi giữa chừng thì chỉ giữ đợt đã lưu", async ({ page }) => {
+  const { dialog, box, total, kpiColumn } = await openKpiDetails(page, "director", "3:include_kpi");
+  await box("NLĐ B").click();
+  await expect(kpiColumn).toHaveText("6");
+  await box("NLĐ B").click();
+  await expect(dialog.getByRole("alert")).toHaveText("NLĐ B: Lỗi giả lập");
+  expect(await box("NLĐ B").evaluate((el: HTMLInputElement) => el.indeterminate)).toBe(true);
+  await expect(total).toHaveText("8");
+  await expect(kpiColumn).toHaveText("8");
+  await expect(box("NLĐ B")).toBeEnabled();
+});
+
+test("HCNS thấy trạng thái Không tính KPI ở cửa sổ chi tiết nhưng không bấm được", async ({ page }) => {
+  const { box } = await openKpiDetails(page, "admin");
+  await expect(box("NLĐ C")).toBeChecked();
+  for (const name of ["NLĐ A", "NLĐ B", "NLĐ C"]) await expect(box(name)).toBeDisabled();
+});

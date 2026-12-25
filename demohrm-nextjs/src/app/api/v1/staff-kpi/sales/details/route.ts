@@ -2,7 +2,7 @@ import { getAuth } from "@/lib/server/authctx";
 import { apiError, json, searchParams } from "@/lib/server/http";
 import { loadManualTimesheetBoard } from "@/lib/server/manual-timesheet-board";
 import { timesheetPeriod } from "@/lib/timesheet-period";
-import { isPeriodInKpi, salesKpiByWorker } from "@/lib/sales-kpi";
+import { canPeriodCountInKpi, kpiPeriodsByWorker } from "@/lib/sales-kpi";
 
 export async function GET(req: Request): Promise<Response> {
   try {
@@ -16,7 +16,7 @@ export async function GET(req: Request): Promise<Response> {
     const people = new Map<number, { workerId: number; name: string; company: string; houseGrade: string; workDays: number; offDays: number }>();
     const periodToWorker = new Map<number, number>();
     for (const worker of board.workers) {
-      if (worker.recruiterId !== staffId || !isPeriodInKpi(worker, days[days.length - 1])) continue;
+      if (worker.recruiterId !== staffId || !canPeriodCountInKpi(worker, days[days.length - 1])) continue;
       periodToWorker.set(worker.id, worker.workerId);
       const current = people.get(worker.workerId);
       if (!current) people.set(worker.workerId, { workerId: worker.workerId, name: worker.name, company: worker.company, houseGrade: worker.houseGrade ?? "", workDays: 0, offDays: 0 });
@@ -30,7 +30,7 @@ export async function GET(req: Request): Promise<Response> {
       if (row.absent) person.offDays += 1;
       else if (Number(row.hours) > 0) person.workDays += 1;
     }
-    const kpi = salesKpiByWorker(board, staffId, days[days.length - 1]);
-    return json({ workers: [...people.values()].map((person) => ({ ...person, ...kpi.get(person.workerId) })).sort((a, b) => a.name.localeCompare(b.name, "vi")) });
+    const periods = kpiPeriodsByWorker(board, staffId, days[days.length - 1]);
+    return json({ workers: [...people.values()].map((person) => ({ ...person, periods: periods.get(person.workerId) ?? [] })).sort((a, b) => a.name.localeCompare(b.name, "vi")) });
   } catch (error) { return apiError(error); }
 }

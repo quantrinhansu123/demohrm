@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateSalesKpi, countOfficialWorkers, salesKpiByWorker, workerKpiLabel } from "../../src/lib/sales-kpi";
+import { calculateSalesKpi, countOfficialWorkers, kpiPeriodsByWorker, workerKpiLabel, workerKpiValue } from "../../src/lib/sales-kpi";
 import type { ManualWorker } from "../../src/types/manual-timesheet";
 
 function period(id: number, workerId: number, employmentType: string, recruiterId = 7): ManualWorker {
@@ -86,11 +86,25 @@ test("Tổng công tính KPI theo NLĐ bằng cột KPI và ghi đúng lý do", 
   }))), { period_id: 10, work_date: "2026-12-01", hours: null, shift_type: "day" as const, absent: true }];
   const board = { workers, rows };
   for (const { staffId, value } of calculateSalesKpi(board, "2026-12-25")) {
-    const byWorker = salesKpiByWorker(board, staffId, "2026-12-25");
-    assert.equal([...byWorker.values()].reduce((sum, kpi) => sum + kpi.kpiValue, 0), value);
+    const byWorker = kpiPeriodsByWorker(board, staffId, "2026-12-25");
+    assert.equal([...byWorker.values()].reduce((sum, periods) => sum + workerKpiValue(periods), 0), value);
   }
-  const labels = [...salesKpiByWorker(board, 7, "2026-12-25")].map(([id, kpi]) => [id, workerKpiLabel(kpi)]);
+  const labels = [...kpiPeriodsByWorker(board, 7, "2026-12-25")].map(([id, periods]) => [id, workerKpiLabel(periods)]);
   assert.deepEqual(labels, [[1, "5"], [2, "4"], [3, "20"], [4, "0 (chưa nhập công)"],
     [5, "9"], [6, "6"], [9, "0"],
     [10, "0 (7 công thuộc loại hình không tính KPI)"], [11, "0"]]);
+});
+
+test("Chi tiết giữ NLĐ bị tích Không tính KPI, tính 0 và tổng vẫn bằng cột KPI", () => {
+  const off = (p: ManualWorker) => ({ ...p, kpiExcluded: true });
+  const workers = [off(period(1, 1, "seasonal")), off(period(2, 2, "official")), period(3, 3, "seasonal"), off(period(4, 3, "probation")),
+    off({ ...period(5, 5, "official"), status: "resigned", endDate: "2026-12-10" })];
+  const rows = [1, 3, 4, 5].flatMap((id) => Array.from({ length: id + 1 }, (_, i) => ({
+    period_id: id, work_date: `2026-12-0${i + 1}`, hours: 8, shift_type: "day" as const, absent: false,
+  })));
+  const details = kpiPeriodsByWorker({ workers, rows }, 7, "2026-12-25");
+  assert.deepEqual([...details].map(([id, periods]) => [id, workerKpiLabel(periods)]),
+    [[1, "0 (không tính)"], [2, "0 (không tính)"], [3, "4 (5 công không tính)"]]);
+  assert.deepEqual(calculateSalesKpi({ workers, rows }, "2026-12-25"), [{ staffId: 7, value: 4 }]);
+  assert.equal([...details.values()].reduce((sum, periods) => sum + workerKpiValue(periods), 0), 4);
 });

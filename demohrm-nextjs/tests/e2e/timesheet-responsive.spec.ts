@@ -155,7 +155,7 @@ async function openKpiDetails(page: Page, role: Role, failOn?: string) {
     if (path.endsWith("/staff-kpi/sales/details")) {
       const worker = (workerId: number, name: string, ids: number[]) => ({ workerId, name, company: "AMO", houseGrade: "A1", offDays: 0,
         workDays: ids.reduce((sum, id) => sum + (days.get(id) ?? 0), 0),
-        periods: ids.map((id) => ({ id, employmentType: "seasonal", days: days.get(id), entered: true, excluded: excluded.get(id) })) });
+        periods: ids.map((id) => ({ id, employmentType: "seasonal", days: days.get(id), workerHasDays: true, excluded: excluded.get(id) })) });
       return route.fulfill({ json: { workers: [worker(1, "NLĐ A", [1]), worker(2, "NLĐ B", [2, 3]), worker(3, "NLĐ C", [4])] } });
     }
     if (path.endsWith("/staff-kpi/sales")) return route.fulfill({ json: { sales: [{ staffId: 1, value: value(), officialKpi: 0 }] } });

@@ -48,31 +48,37 @@ test("Chính thức nghỉ sau ngày cuối kỳ vẫn tính KPI của kỳ đó
   const worker = { ...period(1, 1, "official"), status: "resigned", endDate: "2026-12-26" };
   const rows = [{ period_id: 1, work_date: "2026-12-01", hours: 8, shift_type: "day" as const, absent: false }];
   assert.deepEqual(calculateSalesKpi({ workers: [worker], rows }, "2026-12-25"), [{ staffId: 7, value: 1 }]);
-  assert.deepEqual([...countOfficialWorkers({ workers: [worker], rows }, "2026-12-25")], [[7, 1]]);
+  assert.deepEqual([...countOfficialWorkers({ workers: [worker], rows: [] }, "2026-12-25")], [[7, 1]]);
+  assert.deepEqual([...countOfficialWorkers({ workers: [worker], rows: [] }, "2027-01-25")], []);
   assert.deepEqual(calculateSalesKpi({ workers: [worker], rows }, "2027-01-25"), []);
 });
 
-test("Cột chính thức đếm số người, không cộng công", () => {
+test("Chính thức có công chỉ tính ở cột KPI, không đếm ở cột chính thức", () => {
   const resigned = { ...period(2, 2, "official"), status: "resigned", endDate: "2026-12-10" };
   const rows = Array.from({ length: 20 }, (_, i) => ({
     period_id: 1, work_date: `2026-12-${String(i + 1).padStart(2, "0")}`, hours: 8, shift_type: "day" as const, absent: false,
   }));
   const one = { workers: [period(1, 1, "official"), resigned], rows };
   assert.deepEqual(calculateSalesKpi(one, "2026-12-25"), [{ staffId: 7, value: 20 }]);
-  assert.deepEqual([...countOfficialWorkers(one, "2026-12-25")], [[7, 1]]);
+  assert.deepEqual([...countOfficialWorkers(one, "2026-12-25")], []);
   const twoPeriods = { workers: [period(1, 1, "official"), period(3, 1, "official"), period(4, 4, "seasonal")], rows };
-  assert.deepEqual([...countOfficialWorkers(twoPeriods, "2026-12-25")], [[7, 1]]);
+  assert.deepEqual([...countOfficialWorkers(twoPeriods, "2026-12-25")], []);
+  // Công ở đợt thời vụ của cùng NLĐ cũng tính là đã có ngày đi làm.
+  const changedType = { workers: [period(1, 1, "seasonal"), period(3, 1, "official", 8)], rows };
+  assert.deepEqual([...countOfficialWorkers(changedType, "2026-12-25")], []);
+  // Hai đợt chính thức chưa có công vẫn là một người.
+  assert.deepEqual([...countOfficialWorkers({ ...twoPeriods, rows: [] }, "2026-12-25")], [[7, 1]]);
 });
 
-test("Chính thức chưa có ngày đi làm không tính KPI và không đếm ở cột chính thức", () => {
+test("Chính thức chưa có ngày đi làm tính 0 ở cột KPI và 1 ở cột chính thức", () => {
   const workers = [1, 2, 3].map((id) => period(id, id, "official"));
   const rows = [
     { period_id: 2, work_date: "2026-12-01", hours: null, shift_type: "day" as const, absent: true },
     { period_id: 3, work_date: "2026-12-01", hours: 8, shift_type: "day" as const, absent: false },
   ];
   assert.deepEqual(calculateSalesKpi({ workers, rows }, "2026-12-25"), [{ staffId: 7, value: 1 }]);
-  assert.deepEqual([...countOfficialWorkers({ workers, rows }, "2026-12-25")], [[7, 1]]);
-  assert.deepEqual([...countOfficialWorkers({ workers, rows: [] }, "2026-12-25")], []);
+  assert.deepEqual([...countOfficialWorkers({ workers, rows }, "2026-12-25")], [[7, 2]]);
+  assert.deepEqual([...countOfficialWorkers({ workers, rows: [] }, "2026-12-25")], [[7, 3]]);
 });
 
 test("Tổng công tính KPI theo NLĐ bằng cột KPI và ghi đúng lý do", () => {
@@ -90,8 +96,8 @@ test("Tổng công tính KPI theo NLĐ bằng cột KPI và ghi đúng lý do", 
     assert.equal([...byWorker.values()].reduce((sum, periods) => sum + workerKpiValue(periods), 0), value);
   }
   const labels = [...kpiPeriodsByWorker(board, 7, "2026-12-25")].map(([id, periods]) => [id, workerKpiLabel(periods)]);
-  assert.deepEqual(labels, [[1, "5"], [2, "4"], [3, "20"], [4, "0 (chưa nhập công)"],
-    [5, "9"], [6, "6"], [9, "0"],
+  assert.deepEqual(labels, [[1, "5"], [2, "4"], [3, "20"], [4, "0 (chưa có ngày đi làm, tính 1 ở KPI NLĐ chính thức)"],
+    [5, "9"], [6, "6"], [9, "0 (chưa có ngày đi làm, tính 1 ở KPI NLĐ chính thức)"],
     [10, "0 (7 công thuộc loại hình không tính KPI)"], [11, "0"]]);
 });
 

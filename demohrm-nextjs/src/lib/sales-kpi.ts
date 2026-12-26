@@ -24,12 +24,20 @@ function workedDays(rows: ManualBoard["rows"]): Map<number, number> {
   return worked;
 }
 
-/** Số NLĐ chính thức có ngày đi làm trong kỳ của từng người phụ trách. Mỗi NLĐ đếm một lần, không phụ thuộc số công. */
+/** NLĐ có ngày đi làm trong kỳ ở bất kỳ đợt nào. */
+function workersWithDays(board: ManualBoard, worked: Map<number, number>): Set<number> {
+  return new Set(board.workers.filter((period) => worked.has(period.id)).map((period) => period.workerId));
+}
+
+/**
+ * Số NLĐ chính thức chưa có ngày đi làm nào trong kỳ của từng người phụ trách, mỗi NLĐ đếm một lần.
+ * Người đã có ngày đi làm thì tính công ở cột KPI, không đếm ở đây.
+ */
 export function countOfficialWorkers(board: ManualBoard, periodEnd: string): Map<number, number> {
-  const worked = workedDays(board.rows);
+  const withDays = workersWithDays(board, workedDays(board.rows));
   const workers = new Map<number, Set<number>>();
   for (const period of board.workers) {
-    if (period.employmentType !== "official" || !period.recruiterId || !worked.has(period.id) || !isPeriodInKpi(period, periodEnd)) continue;
+    if (period.employmentType !== "official" || !period.recruiterId || withDays.has(period.workerId) || !isPeriodInKpi(period, periodEnd)) continue;
     const ids = workers.get(period.recruiterId) ?? new Set<number>();
     workers.set(period.recruiterId, ids.add(period.workerId));
   }
@@ -55,20 +63,20 @@ export type KpiPeriod = {
   id: number;
   employmentType: string;
   days: number;
-  /** Có dòng công trong kỳ, kể cả dòng nghỉ. */
-  entered: boolean;
+  /** NLĐ có ngày đi làm trong kỳ, tính cả đợt khác của người đó. */
+  workerHasDays: boolean;
   excluded: boolean;
 };
 
 /** Các đợt của từng NLĐ do một người phụ trách, gồm cả đợt đang bị tích "Không tính KPI" để bỏ tích được. */
 export function kpiPeriodsByWorker(board: ManualBoard, staffId: number, periodEnd: string): Map<number, KpiPeriod[]> {
   const worked = workedDays(board.rows);
-  const entered = new Set(board.rows.map((row) => row.period_id));
+  const withDays = workersWithDays(board, worked);
   const result = new Map<number, KpiPeriod[]>();
   for (const period of board.workers) {
     if (period.recruiterId !== staffId || !canPeriodCountInKpi(period, periodEnd)) continue;
     result.set(period.workerId, [...(result.get(period.workerId) ?? []), { id: period.id, employmentType: period.employmentType,
-      days: worked.get(period.id) ?? 0, entered: entered.has(period.id), excluded: !!period.kpiExcluded }]);
+      days: worked.get(period.id) ?? 0, workerHasDays: withDays.has(period.workerId), excluded: !!period.kpiExcluded }]);
   }
   return result;
 }
@@ -86,8 +94,7 @@ export function workerKpiLabel(periods: KpiPeriod[]): string {
   const counted = periods.filter((period) => !period.excluded);
   if (!counted.length) return `${value} (không tính)`;
   const notes: string[] = [];
-  const official = counted.filter((period) => period.employmentType === "official");
-  if (value === 0 && official.length && !official.some((period) => period.entered)) notes.push("chưa nhập công");
+  if (counted.some((period) => period.employmentType === "official" && !period.workerHasDays)) notes.push("chưa có ngày đi làm, tính 1 ở KPI NLĐ chính thức");
   const excludedDays = sumDays(periods.filter((period) => period.excluded));
   if (excludedDays) notes.push(`${excludedDays} công không tính`);
   const otherTypeDays = sumDays(counted.filter((period) => !KPI_TYPES.includes(period.employmentType)));

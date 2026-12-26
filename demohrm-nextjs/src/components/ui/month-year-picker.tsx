@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -46,9 +46,31 @@ export function MonthYearPicker({
   variant?: "default" | "filter";
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const parsed = parseMonthCode(value);
   const [viewYear, setViewYear] = useState(() => parsed?.year ?? new Date().getFullYear());
+
+  // Ô chọn nằm sát mép phải (vai trò không có nút bên cạnh) thì kéo bảng tháng vào trong màn hình.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const root = rootRef.current;
+      const panel = panelRef.current;
+      if (!root || !panel) return;
+      const start = root.getBoundingClientRect().left;
+      const maxLeft = document.documentElement.clientWidth - panel.offsetWidth - 8;
+      panel.style.left = `${Math.max(8, Math.min(start, maxLeft)) - start}px`;
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    if (rootRef.current) observer.observe(rootRef.current);
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -91,7 +113,7 @@ export function MonthYearPicker({
       </button>
 
       {open ? (
-        <div role="dialog" aria-label="Chọn tháng và năm" className="absolute left-0 top-[calc(100%+6px)] z-50 w-64 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+        <div ref={panelRef} role="dialog" aria-label="Chọn tháng và năm" className="absolute left-0 top-[calc(100%+6px)] z-50 w-64 max-w-[calc(100vw-16px)] rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
           <div className="mb-3 flex items-center justify-between">
             <button
               type="button"

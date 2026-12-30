@@ -553,6 +553,7 @@ export function WorkersView({ onViewDetail }: { onViewDetail: (w: Worker) => voi
                     canEdit={canEdit}
                     canCloseWorker={canCloseWorker}
                     canEditStatus={canEditStatus}
+                    canBlacklist={access.canManageBlacklist}
                     onView={onViewDetail}
                     onCloseDeal={setClosing}
                     onEdit={setEditing}
@@ -601,6 +602,7 @@ function WorkerMenu({
   canEdit,
   canCloseWorker,
   canEditStatus,
+  canBlacklist,
   onView,
   onCloseDeal,
   onEdit,
@@ -611,6 +613,7 @@ function WorkerMenu({
   canEdit: boolean;
   canCloseWorker: boolean;
   canEditStatus: boolean;
+  canBlacklist: boolean;
   onView: (worker: Worker) => void;
   onCloseDeal: (worker: Worker) => void;
   onEdit: (worker: Worker) => void;
@@ -659,7 +662,7 @@ function WorkerMenu({
               Sửa
             </button>
           )}
-          {!canEdit && canEditStatus && worker.status !== "Đang tư vấn" && (
+          {!canEdit && canEditStatus && (canBlacklist || worker.status !== "Đang tư vấn") && (
             <button type="button" className="block w-full px-3 py-1.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50" onClick={() => { setOpen(false); onEdit(worker); }}>
               Sửa trạng thái
             </button>
@@ -1281,7 +1284,11 @@ function EditWorkerModal({
   const [houseGrades, setHouseGrades] = useState<HouseGradeOption[]>([]);
   const [portraitFiles, setPortraitFiles] = useState<File[]>([]);
   const canEditPhone = !worker.phoneHidden;
-  const initialStatus = HCNS_STATUSES.includes(worker.status as (typeof HCNS_STATUSES)[number])
+  /** HCNS được đưa vào / gỡ khỏi Blacklist; Nhân viên / CTV thì không. Hồ sơ đang tư vấn chỉ đưa vào Blacklist, đi làm thì qua "Chốt". */
+  const opsStatuses: readonly string[] = !access.canManageBlacklist
+    ? HCNS_STATUSES
+    : worker.status === "Đang tư vấn" ? ["Đang tư vấn", "Blacklist"] : [...HCNS_STATUSES, "Blacklist"];
+  const initialStatus = opsStatuses.includes(worker.status)
     ? worker.status
     : "Đang làm";
   const [form, setForm] = useState({
@@ -1329,8 +1336,8 @@ function EditWorkerModal({
 
   const save = async () => {
     if (statusOnly) {
-      if (!(HCNS_STATUSES as readonly string[]).includes(form.status)) {
-        setError("Chỉ được chọn Đang làm, Chờ đi làm, Nghỉ việc hoặc Không đi làm.");
+      if (!opsStatuses.includes(form.status)) {
+        setError(`Chỉ được chọn: ${opsStatuses.join(", ")}.`);
         return;
       }
       if (needsNoShowReason && !form.noShowReason.trim()) {
@@ -1488,12 +1495,12 @@ function EditWorkerModal({
       {statusOnly ? (
         <div className="grid grid-cols-2 gap-3">
           <p className="col-span-2 text-[12.5px] text-slate-500">
-            Chỉ được sửa trạng thái <strong>Đang làm</strong> / <strong>Chờ đi làm</strong> / <strong>Nghỉ việc</strong> / <strong>Không đi làm</strong> và ngày vào / nghỉ liên quan.
+            Chỉ được sửa trạng thái <strong>{opsStatuses.join(" / ")}</strong> và ngày vào / nghỉ liên quan.
           </p>
           <Field label="Họ và tên"><input className={inputClass} value={worker.name} readOnly /></Field>
           <Field label="Trạng thái">
             <select className={inputClass} value={form.status} onChange={(e) => set("status", e.target.value)}>
-              {HCNS_STATUSES.map((status) => (
+              {opsStatuses.map((status) => (
                 <option key={status} value={status}>{status}</option>
               ))}
             </select>

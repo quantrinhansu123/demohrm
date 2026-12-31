@@ -24,10 +24,15 @@ create table if not exists trangway.income_entries (
 
 create index if not exists idx_income_month on trangway.income_entries (income_month);
 
--- Cùng cách phân quyền với sổ chi: máy chủ kiểm tra vai trò ở API.
-alter table trangway.income_entries disable row level security;
-grant select, insert, update, delete on trangway.income_entries to anon, authenticated, service_role;
-grant usage, select on sequence trangway.income_entries_id_seq to anon, authenticated, service_role;
+-- Chỉ máy chủ (khóa service_role) được đụng vào sổ thu. Khóa anon không đọc/ghi được.
+alter table trangway.income_entries enable row level security;
+revoke all on trangway.income_entries from public, anon, authenticated;
+revoke all on sequence trangway.income_entries_id_seq from public, anon, authenticated;
+grant usage on schema trangway to service_role;
+grant select, insert, update, delete on trangway.income_entries to service_role;
+grant usage, select on sequence trangway.income_entries_id_seq to service_role;
+-- Máy chủ đọc kèm tên công ty và cấp nhà bằng cùng khóa này.
+grant select on trangway.companies, trangway.house_grades to service_role;
 
 notify pgrst, 'reload schema';
 commit;

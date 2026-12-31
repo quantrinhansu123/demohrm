@@ -13,6 +13,10 @@ export const serverEnv = {
   get supabaseKey(): string {
     return required("SUPABASE_ANON_KEY");
   },
+  /** Khóa quản trị, dùng cho các bảng đã chặn khóa anon (sổ thu). */
+  get supabaseServiceKey(): string {
+    return required("SUPABASE_SERVICE_ROLE_KEY");
+  },
   get authSecret(): string {
     return required("AUTH_SECRET");
   },

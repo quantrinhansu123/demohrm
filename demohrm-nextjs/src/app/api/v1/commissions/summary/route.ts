@@ -4,7 +4,7 @@ import { buildCommissionSummary } from "@/lib/commission-summary";
 import type { SummaryCompany, SummaryExpense, SummaryIncome } from "@/lib/commission-summary";
 import { getAuth, requireRole } from "@/lib/server/authctx";
 import { cashbookMonth } from "@/lib/server/cashbook";
-import { getSupabase, getSupabaseAdmin } from "@/lib/server/db";
+import { getSupabase } from "@/lib/server/db";
 import { apiError, json, searchParams } from "@/lib/server/http";
 import { ROLE } from "@/lib/server/roles";
 
@@ -32,13 +32,12 @@ export async function GET(req: Request): Promise<Response> {
     const month = cashbookMonth(searchParams(req).get("month"));
     if (!month) return json({ error: "invalid", message: "Chọn tháng." }, 400);
     const db = getSupabase();
-    const admin = getSupabaseAdmin();
 
     type IncomeRow = Omit<SummaryIncome, "house_grade"> & { house_grade: { code: string } | null };
     const [companies, incomes, expenses] = await Promise.all([
       readAll<SummaryCompany>((a, b) => db.from("companies").select("id,short_name,name").order("id").range(a, b)),
       readAll<IncomeRow>((a, b) =>
-        admin.from("income_entries")
+        db.from("income_entries")
           .select("id,company_id,amount,received_amount,status,house_grade:house_grades(code)")
           .eq("income_month", month).order("id").range(a, b)),
       readAll<SummaryExpense>((a, b) =>

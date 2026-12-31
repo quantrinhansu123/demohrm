@@ -1,7 +1,7 @@
 export const runtime = "nodejs";
 
 import { getAuth, requireRole, writeAudit } from "@/lib/server/authctx";
-import { getSupabaseAdmin } from "@/lib/server/db";
+import { getSupabase } from "@/lib/server/db";
 import { apiError, json, readBody, searchParams } from "@/lib/server/http";
 import { INCOME_COLUMNS, incomePayload } from "@/lib/server/income";
 import { cashbookMonth } from "@/lib/server/cashbook";
@@ -14,7 +14,7 @@ export async function GET(req: Request): Promise<Response> {
     requireRole(auth, ...ROLE.finance);
     const month = cashbookMonth(searchParams(req).get("month"));
     if (!month) return json({ error: "invalid", message: "Chọn tháng." }, 400);
-    const { data, error } = await getSupabaseAdmin()
+    const { data, error } = await getSupabase()
       .from("income_entries")
       .select(INCOME_COLUMNS)
       .eq("income_month", month)
@@ -34,7 +34,7 @@ export async function POST(req: Request): Promise<Response> {
     const parsed = incomePayload(await readBody(req));
     if (!parsed.value) return json({ error: "invalid", message: parsed.error }, 400);
     const staffId = Number(auth.staffId);
-    const { data, error } = await getSupabaseAdmin()
+    const { data, error } = await getSupabase()
       .from("income_entries")
       .insert({ ...parsed.value, created_by: Number.isInteger(staffId) && staffId > 0 ? staffId : null })
       .select(INCOME_COLUMNS)

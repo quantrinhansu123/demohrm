@@ -18,12 +18,14 @@ import { RowActions } from "@/components/ui/row-actions";
 import { Button } from "@/components/ui/button";
 import { Field, Modal, inputClass } from "@/components/ui/modal";
 import { MonthYearPicker } from "@/components/ui/month-year-picker";
+import { SearchableWorkerSelect } from "@/components/ui/searchable-worker-select";
 
 type Grade = { id: number; code: string };
 
 interface IncomeForm {
   income_month: string;
   company_id: string;
+  worker_id: number | null;
   house_grade_id: string;
   amount: string;
   received_amount: string;
@@ -37,11 +39,12 @@ const digits = (value: string) => Number(value.replace(/[^\d]/g, ""));
 
 function formFrom(row: LiveIncome | null, month: string): IncomeForm {
   if (!row) {
-    return { income_month: month, company_id: "", house_grade_id: "", amount: "", received_amount: "", status: "unpaid", note: "" };
+    return { income_month: month, company_id: "", worker_id: null, house_grade_id: "", amount: "", received_amount: "", status: "unpaid", note: "" };
   }
   return {
     income_month: row.income_month,
-    company_id: String(row.company_id),
+    company_id: row.company_id ? String(row.company_id) : "",
+    worker_id: row.worker_id,
     house_grade_id: row.house_grade_id ? String(row.house_grade_id) : "",
     amount: String(Math.round(Number(row.amount))),
     received_amount: row.status === "debt" ? String(Math.round(Number(row.received_amount))) : "",
@@ -106,7 +109,7 @@ export function IncomeTab() {
     setModal({ row, form: { ...formFrom(row, month), ...patch } });
 
   const remove = async (row: LiveIncome) => {
-    if (!window.confirm(`Xóa khoản thu ${row.company?.short_name ?? ""} ${formatVND(Number(row.amount))}?`)) return;
+    if (!window.confirm(`Xóa khoản thu ${row.company?.short_name ?? row.worker?.full_name ?? ""} ${formatVND(Number(row.amount))}?`)) return;
     try {
       await deleteLiveIncome(row.id);
       await reload();
@@ -118,7 +121,8 @@ export function IncomeTab() {
   const save = async (form: IncomeForm) => {
     const body: IncomeWrite = {
       income_month: form.income_month,
-      company_id: Number(form.company_id),
+      company_id: form.company_id ? Number(form.company_id) : null,
+      worker_id: form.worker_id,
       house_grade_id: form.house_grade_id ? Number(form.house_grade_id) : null,
       amount: digits(form.amount),
       received_amount: digits(form.received_amount),
@@ -131,9 +135,10 @@ export function IncomeTab() {
         row.id !== editing?.id &&
         row.income_month === body.income_month &&
         row.company_id === body.company_id &&
+        row.worker_id === body.worker_id &&
         row.house_grade_id === body.house_grade_id,
     );
-    if (duplicate && !window.confirm("Tháng này đã có khoản thu cùng công ty và cấp nhà. Vẫn lưu?")) return false;
+    if (duplicate && !window.confirm("Tháng này đã có khoản thu cùng công ty, công nhân và cấp nhà. Vẫn lưu?")) return false;
     if (editing) await updateLiveIncome(editing.id, body);
     else await createLiveIncome(body);
     await reload();
@@ -181,11 +186,12 @@ export function IncomeTab() {
 
       <div className="mt-4">
         <QueryState loading={loading} error={error}>
-          <DataTable headers={["Tháng", "Công ty", "Cấp nhà", "Số tiền", "Đã thu", "Còn lại", "Tình trạng", "Ghi chú", "Thao tác"]}>
+          <DataTable headers={["Tháng", "Công ty", "Công nhân", "Cấp nhà", "Số tiền", "Đã thu", "Còn lại", "Tình trạng", "Ghi chú", "Thao tác"]}>
             {visible.map((row) => (
               <tr key={row.id}>
                 <td className="whitespace-nowrap">{formatMonthLabel(row.income_month)}</td>
                 <td><strong>{row.company?.short_name ?? "—"}</strong></td>
+                <td>{row.worker?.full_name ?? "—"}</td>
                 <td>{row.house_grade?.code ?? "—"}</td>
                 <td className="whitespace-nowrap"><strong>{formatVND(Number(row.amount))}</strong></td>
                 <td className="whitespace-nowrap text-emerald-600">{formatVND(Number(row.received_amount))}</td>
@@ -209,7 +215,7 @@ export function IncomeTab() {
                 </td>
               </tr>
             ))}
-            {visible.length === 0 && <EmptyRow colSpan={9} text="Chưa có khoản thu nào trong tháng này" />}
+            {visible.length === 0 && <EmptyRow colSpan={10} text="Chưa có khoản thu nào trong tháng này" />}
           </DataTable>
         </QueryState>
       </div>
@@ -253,7 +259,7 @@ function IncomeModal({
 
   const save = async () => {
     if (!form.income_month) return setError("Chọn tháng thu.");
-    if (!form.company_id) return setError("Chọn công ty.");
+    if (!form.company_id && !form.worker_id) return setError("Chọn công ty hoặc công nhân.");
     if (!digits(form.amount)) return setError("Nhập số tiền lớn hơn 0.");
     if (form.status === "debt" && digits(form.received_amount) >= digits(form.amount)) {
       return setError("Công nợ: số đã thu phải nhỏ hơn số tiền. Nếu đã thu đủ, chọn Đã thu.");
@@ -288,12 +294,32 @@ function IncomeModal({
         <Field label="Tháng thu *">
           <MonthYearPicker value={form.income_month} onChange={(value) => set("income_month", value)} />
         </Field>
-        <Field label="Công ty *">
-          <select className={inputClass} value={form.company_id} onChange={(e) => set("company_id", e.target.value)}>
+        <Field label="Công ty">
+          <select
+            className={inputClass}
+            value={form.company_id}
+            onChange={(e) => {
+              set("company_id", e.target.value);
+              set("worker_id", null);
+            }}
+          >
             <option value="">Chọn công ty</option>
             {companies.map((company) => <option key={company.id} value={company.id}>{company.short_name}</option>)}
           </select>
         </Field>
+        <Field label="Công nhân">
+          <SearchableWorkerSelect
+            value={form.worker_id}
+            onChange={(id) => set("worker_id", id)}
+            remote
+            company={companies.find((company) => String(company.id) === form.company_id)?.short_name ?? null}
+            placeholder="Chọn công nhân"
+            showAvatar={false}
+          />
+        </Field>
+        <p className="col-span-2 -mt-1 text-[12px] text-slate-500">
+          Chọn công ty hoặc công nhân. Nếu chỉ chọn công nhân, khoản thu được tính cho công ty người đó đang làm.
+        </p>
         <Field label="Cấp nhà">
           <select className={inputClass} value={form.house_grade_id} onChange={(e) => set("house_grade_id", e.target.value)}>
             <option value="">Chưa chọn</option>

@@ -3,7 +3,7 @@ export const runtime = "nodejs";
 import { getAuth, requireRole, writeAudit } from "@/lib/server/authctx";
 import { getSupabase } from "@/lib/server/db";
 import { apiError, json, readBody } from "@/lib/server/http";
-import { INCOME_COLUMNS, incomePayload } from "@/lib/server/income";
+import { INCOME_COLUMNS, incomePayload, withWorkerCompany } from "@/lib/server/income";
 import { parsePositiveId } from "@/lib/server/cashbook";
 import { ROLE } from "@/lib/server/roles";
 
@@ -35,7 +35,7 @@ export async function PATCH(req: Request, ctx: Ctx): Promise<Response> {
 
     const { data, error } = await getSupabase()
       .from("income_entries")
-      .update(parsed.value)
+      .update(await withWorkerCompany(parsed.value))
       .eq("id", id)
       .select(INCOME_COLUMNS)
       .single();

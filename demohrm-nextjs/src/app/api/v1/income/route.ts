@@ -3,7 +3,7 @@ export const runtime = "nodejs";
 import { getAuth, requireRole, writeAudit } from "@/lib/server/authctx";
 import { getSupabase } from "@/lib/server/db";
 import { apiError, json, readBody, searchParams } from "@/lib/server/http";
-import { INCOME_COLUMNS, incomePayload } from "@/lib/server/income";
+import { INCOME_COLUMNS, incomePayload, withWorkerCompany } from "@/lib/server/income";
 import { cashbookMonth } from "@/lib/server/cashbook";
 import { ROLE } from "@/lib/server/roles";
 
@@ -36,7 +36,7 @@ export async function POST(req: Request): Promise<Response> {
     const staffId = Number(auth.staffId);
     const { data, error } = await getSupabase()
       .from("income_entries")
-      .insert({ ...parsed.value, created_by: Number.isInteger(staffId) && staffId > 0 ? staffId : null })
+      .insert({ ...(await withWorkerCompany(parsed.value)), created_by: Number.isInteger(staffId) && staffId > 0 ? staffId : null })
       .select(INCOME_COLUMNS)
       .single();
     if (error) throw error;

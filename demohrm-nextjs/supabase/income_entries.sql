@@ -29,5 +29,12 @@ alter table trangway.income_entries disable row level security;
 grant select, insert, update, delete on trangway.income_entries to anon, authenticated, service_role;
 grant usage, select on sequence trangway.income_entries_id_seq to anon, authenticated, service_role;
 
+-- Khoản thu gắn công ty hoặc công nhân (chạy lại được, kể cả khi bảng đã tạo từ trước).
+alter table trangway.income_entries add column if not exists worker_id bigint references trangway.workers(id);
+alter table trangway.income_entries alter column company_id drop not null;
+alter table trangway.income_entries drop constraint if exists income_entries_payer_chk;
+alter table trangway.income_entries add constraint income_entries_payer_chk
+  check (company_id is not null or worker_id is not null);
+
 notify pgrst, 'reload schema';
 commit;

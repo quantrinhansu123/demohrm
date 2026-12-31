@@ -10,7 +10,7 @@ export interface SummaryCompany {
 
 export interface SummaryIncome {
   id: number;
-  company_id: number;
+  company_id: number | null;
   house_grade: string | null;
   amount: number | string;
   received_amount: number | string;
@@ -49,6 +49,8 @@ export interface CommissionCompanyRow {
 export interface CommissionSummary {
   rows: CommissionCompanyRow[];
   unassigned: { total: number; expenses: SummaryExpense[] };
+  /** Khoản thu chỉ có công nhân, công nhân chưa thuộc công ty nào */
+  unassignedIncome: { amount: number; received: number };
   office: { total: number; expenses: SummaryExpense[] };
   totals: { amount: number; received: number; spent: number; office: number; commission: number };
 }
@@ -91,10 +93,16 @@ export function buildCommissionSummary(
     return row;
   };
 
+  const unassignedIncome = { amount: 0, received: 0 };
   for (const income of incomes) {
-    const row = rowFor(income.company_id);
     const amount = Number(income.amount) || 0;
     const received = Number(income.received_amount) || 0;
+    if (income.company_id === null) {
+      unassignedIncome.amount += amount;
+      unassignedIncome.received += received;
+      continue;
+    }
+    const row = rowFor(income.company_id);
     row.amount += amount;
     row.received += received;
     row.status = mergeStatus(row.status, income.status);
@@ -129,7 +137,7 @@ export function buildCommissionSummary(
   }
 
   const list = [...rows.values()].sort((a, b) => a.company_name.localeCompare(b.company_name, "vi"));
-  const totals = { amount: 0, received: 0, spent: unassigned.total, office: office.total, commission: 0 };
+  const totals = { amount: unassignedIncome.amount, received: unassignedIncome.received, spent: unassigned.total, office: office.total, commission: 0 };
   for (const row of list) {
     row.commission = row.amount - row.spent;
     totals.amount += row.amount;
@@ -137,5 +145,5 @@ export function buildCommissionSummary(
     totals.spent += row.spent;
   }
   totals.commission = totals.amount - totals.spent - totals.office;
-  return { rows: list, unassigned, office, totals };
+  return { rows: list, unassigned, unassignedIncome, office, totals };
 }

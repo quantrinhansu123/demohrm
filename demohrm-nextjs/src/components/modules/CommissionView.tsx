@@ -118,6 +118,14 @@ export function CommissionView() {
               {data && data.rows.length === 0 && <EmptyRow colSpan={6} text="Tháng này chưa có khoản thu hay khoản chi theo công ty" />}
               {data && (
                 <>
+                  {data.unassignedIncome.amount > 0 && (
+                    <tr>
+                      <td colSpan={2}>Thu chưa gắn công ty</td>
+                      <td className="whitespace-nowrap">{formatVND(data.unassignedIncome.amount)}</td>
+                      <td colSpan={2} />
+                      <td className="whitespace-nowrap">{money(data.unassignedIncome.amount)}</td>
+                    </tr>
+                  )}
                   <tr>
                     <td colSpan={4}>Chi chưa gắn công ty</td>
                     <td className="whitespace-nowrap">{spentButton("Chi chưa gắn công ty", data.unassigned.total, data.unassigned.expenses)}</td>

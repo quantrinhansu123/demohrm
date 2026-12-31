@@ -295,33 +295,31 @@ function IncomeModal({
       }
     >
       {error && <p className="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-[12.5px] text-rose-700">{error}</p>}
-      <div role="tablist" className="mb-3 flex gap-1 rounded-xl border bg-slate-50 p-1">
-        {([["company", "Công ty"], ["worker", "Công nhân"]] as const).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={form.payer === value}
-            onClick={() => set("payer", value)}
-            className={`flex-1 rounded-lg px-4 py-2 text-[13px] font-semibold transition ${form.payer === value ? "bg-[#0052cc] text-white" : "text-slate-600 hover:bg-white"}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Tháng thu *">
           <MonthYearPicker value={form.income_month} onChange={(value) => set("income_month", value)} />
         </Field>
-        {form.payer === "company" ? (
-          <Field label="Công ty *">
-            <select className={inputClass} value={form.company_id} onChange={(e) => set("company_id", e.target.value)}>
+        <div>
+          <div role="tablist" className="mb-1 inline-flex gap-0.5 rounded-md border bg-slate-50 p-0.5">
+            {([["company", "Công ty"], ["worker", "Công nhân"]] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={form.payer === value}
+                onClick={() => set("payer", value)}
+                className={`rounded px-2.5 py-0.5 text-[11.5px] font-semibold leading-4 transition ${form.payer === value ? "bg-[#0052cc] text-white" : "text-slate-600 hover:bg-white"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {form.payer === "company" ? (
+            <select aria-label="Công ty" className={inputClass} value={form.company_id} onChange={(e) => set("company_id", e.target.value)}>
               <option value="">Chọn công ty</option>
               {companies.map((company) => <option key={company.id} value={company.id}>{company.short_name}</option>)}
             </select>
-          </Field>
-        ) : (
-          <Field label="Công nhân *">
+          ) : (
             <SearchableWorkerSelect
               value={form.worker_id}
               onChange={(id) => set("worker_id", id)}
@@ -329,8 +327,8 @@ function IncomeModal({
               placeholder="Chọn công nhân"
               showAvatar={false}
             />
-          </Field>
-        )}
+          )}
+        </div>
         <Field label="Cấp nhà">
           <select className={inputClass} value={form.house_grade_id} onChange={(e) => set("house_grade_id", e.target.value)}>
             <option value="">Chưa chọn</option>

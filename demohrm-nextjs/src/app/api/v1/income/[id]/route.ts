@@ -15,7 +15,7 @@ const notFound = () => json({ error: "not_found", message: "Không tìm thấy k
 async function loadEntry(id: number) {
   const { data, error } = await getSupabase()
     .from("income_entries")
-    .select("id,amount,received_amount,received_on")
+    .select("id,amount,received_amount,received_on,company_id,worker_id")
     .eq("id", id)
     .maybeSingle();
   if (error) throw error;
@@ -33,9 +33,13 @@ export async function PATCH(req: Request, ctx: Ctx): Promise<Response> {
     const parsed = incomePayload(await readBody(req), current.received_on);
     if (!parsed.value) return json({ error: "invalid", message: parsed.error }, 400);
 
+    // Cùng công nhân thì giữ công ty đã ghi lúc nhập, dù người đó đã chuyển công ty.
+    const sameWorker = parsed.value["worker_id"] !== null && parsed.value["worker_id"] === current.worker_id;
+    const value = sameWorker ? { ...parsed.value, company_id: current.company_id } : await withWorkerCompany(parsed.value);
+
     const { data, error } = await getSupabase()
       .from("income_entries")
-      .update(await withWorkerCompany(parsed.value))
+      .update(value)
       .eq("id", id)
       .select(INCOME_COLUMNS)
       .single();

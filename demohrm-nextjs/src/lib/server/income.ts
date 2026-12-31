@@ -30,7 +30,7 @@ export function incomePayload(
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ." };
   const data = parsed.data;
 
-  if (!data.company_id && !data.worker_id) return { error: "Chọn công ty hoặc công nhân." };
+  if (!data.company_id === !data.worker_id) return { error: "Chọn công ty hoặc công nhân (chỉ một trong hai)." };
 
   let received = 0;
   if (data.status === "paid") received = data.amount;

@@ -24,6 +24,8 @@ type Grade = { id: number; code: string };
 
 interface IncomeForm {
   income_month: string;
+  /** Mỗi khoản thu chỉ chọn công ty hoặc công nhân. */
+  payer: "company" | "worker";
   company_id: string;
   worker_id: number | null;
   house_grade_id: string;
@@ -39,10 +41,11 @@ const digits = (value: string) => Number(value.replace(/[^\d]/g, ""));
 
 function formFrom(row: LiveIncome | null, month: string): IncomeForm {
   if (!row) {
-    return { income_month: month, company_id: "", worker_id: null, house_grade_id: "", amount: "", received_amount: "", status: "unpaid", note: "" };
+    return { income_month: month, payer: "company", company_id: "", worker_id: null, house_grade_id: "", amount: "", received_amount: "", status: "unpaid", note: "" };
   }
   return {
     income_month: row.income_month,
+    payer: row.worker_id ? "worker" : "company",
     company_id: row.company_id ? String(row.company_id) : "",
     worker_id: row.worker_id,
     house_grade_id: row.house_grade_id ? String(row.house_grade_id) : "",
@@ -121,8 +124,8 @@ export function IncomeTab() {
   const save = async (form: IncomeForm) => {
     const body: IncomeWrite = {
       income_month: form.income_month,
-      company_id: form.company_id ? Number(form.company_id) : null,
-      worker_id: form.worker_id,
+      company_id: form.payer === "company" && form.company_id ? Number(form.company_id) : null,
+      worker_id: form.payer === "worker" ? form.worker_id : null,
       house_grade_id: form.house_grade_id ? Number(form.house_grade_id) : null,
       amount: digits(form.amount),
       received_amount: digits(form.received_amount),
@@ -134,11 +137,12 @@ export function IncomeTab() {
       (row) =>
         row.id !== editing?.id &&
         row.income_month === body.income_month &&
-        row.company_id === body.company_id &&
-        row.worker_id === body.worker_id &&
+        (body.worker_id
+          ? row.worker_id === body.worker_id
+          : !row.worker_id && row.company_id === body.company_id) &&
         row.house_grade_id === body.house_grade_id,
     );
-    if (duplicate && !window.confirm("Tháng này đã có khoản thu cùng công ty, công nhân và cấp nhà. Vẫn lưu?")) return false;
+    if (duplicate && !window.confirm("Tháng này đã có khoản thu cùng công ty hoặc công nhân và cấp nhà. Vẫn lưu?")) return false;
     if (editing) await updateLiveIncome(editing.id, body);
     else await createLiveIncome(body);
     await reload();
@@ -259,7 +263,8 @@ function IncomeModal({
 
   const save = async () => {
     if (!form.income_month) return setError("Chọn tháng thu.");
-    if (!form.company_id && !form.worker_id) return setError("Chọn công ty hoặc công nhân.");
+    if (form.payer === "company" && !form.company_id) return setError("Chọn công ty.");
+    if (form.payer === "worker" && !form.worker_id) return setError("Chọn công nhân.");
     if (!digits(form.amount)) return setError("Nhập số tiền lớn hơn 0.");
     if (form.status === "debt" && digits(form.received_amount) >= digits(form.amount)) {
       return setError("Công nợ: số đã thu phải nhỏ hơn số tiền. Nếu đã thu đủ, chọn Đã thu.");
@@ -290,36 +295,42 @@ function IncomeModal({
       }
     >
       {error && <p className="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-[12.5px] text-rose-700">{error}</p>}
+      <div role="tablist" className="mb-3 flex gap-1 rounded-xl border bg-slate-50 p-1">
+        {([["company", "Công ty"], ["worker", "Công nhân"]] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={form.payer === value}
+            onClick={() => set("payer", value)}
+            className={`flex-1 rounded-lg px-4 py-2 text-[13px] font-semibold transition ${form.payer === value ? "bg-[#0052cc] text-white" : "text-slate-600 hover:bg-white"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Tháng thu *">
           <MonthYearPicker value={form.income_month} onChange={(value) => set("income_month", value)} />
         </Field>
-        <Field label="Công ty">
-          <select
-            className={inputClass}
-            value={form.company_id}
-            onChange={(e) => {
-              set("company_id", e.target.value);
-              set("worker_id", null);
-            }}
-          >
-            <option value="">Chọn công ty</option>
-            {companies.map((company) => <option key={company.id} value={company.id}>{company.short_name}</option>)}
-          </select>
-        </Field>
-        <Field label="Công nhân">
-          <SearchableWorkerSelect
-            value={form.worker_id}
-            onChange={(id) => set("worker_id", id)}
-            remote
-            company={companies.find((company) => String(company.id) === form.company_id)?.short_name ?? null}
-            placeholder="Chọn công nhân"
-            showAvatar={false}
-          />
-        </Field>
-        <p className="col-span-2 -mt-1 text-[12px] text-slate-500">
-          Chọn công ty hoặc công nhân. Nếu chỉ chọn công nhân, khoản thu được tính cho công ty người đó đang làm.
-        </p>
+        {form.payer === "company" ? (
+          <Field label="Công ty *">
+            <select className={inputClass} value={form.company_id} onChange={(e) => set("company_id", e.target.value)}>
+              <option value="">Chọn công ty</option>
+              {companies.map((company) => <option key={company.id} value={company.id}>{company.short_name}</option>)}
+            </select>
+          </Field>
+        ) : (
+          <Field label="Công nhân *">
+            <SearchableWorkerSelect
+              value={form.worker_id}
+              onChange={(id) => set("worker_id", id)}
+              remote
+              placeholder="Chọn công nhân"
+              showAvatar={false}
+            />
+          </Field>
+        )}
         <Field label="Cấp nhà">
           <select className={inputClass} value={form.house_grade_id} onChange={(e) => set("house_grade_id", e.target.value)}>
             <option value="">Chưa chọn</option>

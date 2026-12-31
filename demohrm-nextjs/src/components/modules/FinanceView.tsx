@@ -30,6 +30,7 @@ import {
 import { downloadBlob } from "@/lib/download";
 import { formatVND } from "@/lib/format";
 import { ModuleHeader } from "@/components/modules/ModuleHeader";
+import { IncomeTab } from "@/components/finance/IncomeTab";
 import { CashbookEntryModal } from "@/components/finance/CashbookEntryModal";
 import type { CashbookForm } from "@/components/finance/CashbookEntryModal";
 import { CashbookMonthPreviewModal } from "@/components/finance/CashbookMonthPreviewModal";
@@ -44,7 +45,7 @@ import { Modal } from "@/components/ui/modal";
 import { MonthYearPicker } from "@/components/ui/month-year-picker";
 import { SearchableMultiSelect } from "@/components/ui/searchable-multi-select";
 
-type Tab = "entries" | "summary" | "months";
+type Tab = "entries" | "income" | "summary" | "months";
 type GroupBy = "day" | "month";
 
 const LIMIT = 50;
@@ -101,7 +102,7 @@ export function FinanceView() {
 
   // Sổ chi + KPI/tổng hợp: chỉ khi đang ở tab entries/summary.
   useEffect(() => {
-    if (tab === "months") return;
+    if (tab === "months" || tab === "income") return;
     let alive = true;
     setLoading(true);
     const listPromise = fetchLiveCashbook({
@@ -345,9 +346,9 @@ export function FinanceView() {
     <section className="flex h-full flex-col">
       <ModuleHeader
         title="Tài chính"
-        sub="Sổ chi: lương tuần và chi văn phòng"
+        sub="Sổ thu, và sổ chi lương tuần, chi văn phòng"
         actions={
-          tab === "months" ? (
+          tab === "income" ? undefined : tab === "months" ? (
             <Button
               variant="outline"
               disabled={exporting || !monthsFilter}
@@ -373,7 +374,7 @@ export function FinanceView() {
           )
         }
       />
-      <QueryState loading={loading && rows.length === 0 && !summary && tab !== "months"} error={error && rows.length === 0 && tab === "entries" ? error : ""}>
+      <QueryState loading={loading && rows.length === 0 && !summary && tab !== "months" && tab !== "income"} error={error && rows.length === 0 && tab === "entries" ? error : ""}>
         <div className="page-body">
           <div className="mb-4 flex flex-wrap items-center gap-1 rounded-xl border bg-white p-1 shadow-sm">
             <button
@@ -382,6 +383,13 @@ export function FinanceView() {
               className={`rounded-lg px-4 py-2 text-[13px] font-semibold transition ${tab === "entries" ? "bg-[#0052cc] text-white" : "text-slate-600 hover:bg-slate-50"}`}
             >
               Sổ chi
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("income")}
+              className={`rounded-lg px-4 py-2 text-[13px] font-semibold transition ${tab === "income" ? "bg-[#0052cc] text-white" : "text-slate-600 hover:bg-slate-50"}`}
+            >
+              Sổ thu
             </button>
             <button
               type="button"
@@ -399,7 +407,9 @@ export function FinanceView() {
             </button>
           </div>
 
-          {tab === "months" ? (
+          {tab === "income" ? (
+            <IncomeTab />
+          ) : tab === "months" ? (
             <>
               <div className="mb-4 rounded-xl border bg-white p-3 shadow-sm">
                 <div className="flex flex-wrap items-end gap-2">

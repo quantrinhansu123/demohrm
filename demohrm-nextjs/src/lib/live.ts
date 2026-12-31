@@ -1,6 +1,8 @@
 import { apiDelete, apiDownload, apiGet, apiPatch, apiPost } from "@/lib/api";
 import type { ApiOptions, DownloadResult } from "@/lib/api";
 import { initialsOf } from "@/lib/format";
+import type { CommissionSummary } from "@/lib/commission-summary";
+import type { IncomeStatus } from "@/lib/income";
 import { RESIGNED_STATUS, WORKER_STATUS_LABEL } from "@/lib/worker-status";
 import type { OrderSummary, Worker, WorkerType, WorkAssignment } from "@/types/hrm";
 
@@ -1104,37 +1106,48 @@ export function fetchLiveFinance(): Promise<Page<LiveFinanceTx>> {
   return apiGet("/finance/transactions?limit=100");
 }
 
-export interface LiveCommission {
+export interface LiveIncome {
   id: number;
-  company_name: string;
-  unit_price: number | string;
-  period_code: string;
-  worker_count: number | string;
-  commission_amount: number | string;
-  created_at?: string;
-  updated_at?: string;
+  income_month: string;
+  company_id: number;
+  house_grade_id: number | null;
+  amount: number | string;
+  received_amount: number | string;
+  status: IncomeStatus;
+  received_on: string | null;
+  note: string | null;
+  company: { short_name: string; name: string | null } | null;
+  house_grade: { code: string } | null;
 }
 
-export interface CommissionWrite {
-  company_name: string;
-  unit_price: number;
-  period_code: string;
+export interface IncomeWrite {
+  income_month: string;
+  company_id: number;
+  house_grade_id: number | null;
+  amount: number;
+  received_amount: number;
+  status: IncomeStatus;
+  note: string | null;
 }
 
-export function fetchLiveCommissions(period: string): Promise<LiveCommission[]> {
-  return apiGet<LiveCommission[]>(`/commissions?period=${encodeURIComponent(period)}`, { timeoutMs: 60000 });
+export function fetchLiveIncome(month: string): Promise<LiveIncome[]> {
+  return apiGet(`/income?month=${encodeURIComponent(month)}`);
 }
 
-export function createLiveCommission(body: CommissionWrite): Promise<LiveCommission> {
-  return apiPost("/commissions", body);
+export function createLiveIncome(body: IncomeWrite): Promise<LiveIncome> {
+  return apiPost("/income", body);
 }
 
-export function updateLiveCommission(id: number, body: Partial<CommissionWrite>): Promise<LiveCommission> {
-  return apiPatch(`/commissions/${id}`, body);
+export function updateLiveIncome(id: number, body: IncomeWrite): Promise<LiveIncome> {
+  return apiPatch(`/income/${id}`, body);
 }
 
-export function deleteLiveCommission(id: number): Promise<{ ok: boolean }> {
-  return apiDelete(`/commissions/${id}`);
+export function deleteLiveIncome(id: number): Promise<{ ok: boolean }> {
+  return apiDelete(`/income/${id}`);
+}
+
+export function fetchCommissionSummary(month: string): Promise<CommissionSummary> {
+  return apiGet(`/commissions/summary?month=${encodeURIComponent(month)}`, { timeoutMs: 60000 });
 }
 
 export interface LiveAudit {

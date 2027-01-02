@@ -52,14 +52,3 @@ test("tổng = thu − toàn bộ chi của tháng, kể cả chi không khớp 
   const sumRows = result.rows.reduce((sum, row) => sum + row.commission, 0);
   assert.equal(sumRows - result.unassigned.total - result.office.total, result.totals.commission);
 });
-
-test("khoản thu chỉ có công nhân chưa thuộc công ty vẫn vào tổng", () => {
-  const result = buildCommissionSummary(
-    companies,
-    [{ id: 1, company_id: null, house_grade: null, amount: 500, received_amount: 500, status: "paid" }],
-    [],
-  );
-  assert.equal(result.rows.length, 0);
-  assert.equal(result.unassignedIncome.amount, 500);
-  assert.equal(result.totals.commission, 500);
-});

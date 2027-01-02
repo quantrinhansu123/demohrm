@@ -1109,8 +1109,9 @@ export function fetchLiveFinance(): Promise<Page<LiveFinanceTx>> {
 export interface LiveIncome {
   id: number;
   income_month: string;
-  company_id: number | null;
-  worker_id: number | null;
+  /** null với khoản nhập trước khi có ngày thu */
+  income_date: string | null;
+  company_id: number;
   house_grade_id: number | null;
   amount: number | string;
   received_amount: number | string;
@@ -1119,13 +1120,11 @@ export interface LiveIncome {
   note: string | null;
   company: { short_name: string; name: string | null } | null;
   house_grade: { code: string } | null;
-  worker: { code: string; full_name: string } | null;
 }
 
 export interface IncomeWrite {
-  income_month: string;
-  company_id: number | null;
-  worker_id: number | null;
+  income_date: string;
+  company_id: number;
   house_grade_id: number | null;
   amount: number;
   received_amount: number;
